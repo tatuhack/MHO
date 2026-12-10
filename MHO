@@ -1,0 +1,3004 @@
+local function multiplierText(value)
+  return string.format("%.0f倍", value)
+end
+
+local so = "libUnreal.so"
+local ranges = gg.getRangesList(so)
+
+if not ranges or #ranges == 0 then
+    gg.toast("libUnreal.so が見つかりません")
+    return
+end
+
+local xaRanges = {}
+local cdRanges = {}
+
+for _, v in ipairs(ranges) do
+    if v.state == "Xa" then
+        xaRanges[#xaRanges + 1] = v
+    elseif v.state == "Cd" then
+        cdRanges[#cdRanges + 1] = v
+    end
+end
+
+if #xaRanges == 0 or #cdRanges == 0 then
+    gg.toast("必要なメモリ領域（Xa/Cd）が見つかりません")
+    return
+end
+
+local xaBase = xaRanges[1].start
+local nearest = nil
+local minDiff = math.huge
+
+for _, v in ipairs(cdRanges) do
+    local diff = math.abs(v.start - xaBase)
+    if diff < minDiff then
+        minDiff = diff
+        nearest = v
+    end
+end
+
+if not nearest then
+    gg.toast("近いCd領域が見つかりません")
+    return
+end
+
+local cdBase = nearest.start
+
+local GAME = "com.tencent.mhadv"
+local BUILD_ID = "150831e27e99c9b111a1173a26c12785898be4d3"
+local CAVE_OFFSET = 0x10143100
+local DATA_OFFSET = 0x145D4900
+local AIR_DATA_OFFSET = 0x145D4800
+local MAGIC = "4744545350443236"
+local CODE_HEX = "ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0300aa7b000094018871bd4e00003421083f1eff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff83019197741917ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0300aa65000094018c71bd4e00003421083f1eff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff8301914a741917ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0300aa4f000094058c71bd4e000034a5083f1eff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff8301913f131917ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0300aa39000094058c71bd4e000034a5083f1eff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff83019131131917ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0313aa23000094648e71bd4e00003484083f1eff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff830191482a1917ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0313aa0d000094648e71bd4e00003484083f1eff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff8301913a2a19170e008052892402b0290124912c1d40b92c0700342a0540f95f010bebc10600542a0940f94d0140f9bf010beb410600544d0940b9bf010472e1050054bf010b72a10500544d1140b92c1940b9bf010c6b210500542a1940f94d0140f92c1540f9bf010ceb810400544d0940b9bf01047221040054bf010b72e10300544d1140b92a3940b9bf010a6b610300548ded41f92a2140f9bf010aebe10200546a8549395f150071000200544a0500515f05007128020054070000144c2540b99f050071810000544a0540f95f010bebc00000542c1d40b90c0100363f2140bd2e008052c0035fd62c1d40b96c0008363f2540bd2e008052c0035fd6ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0313aab9ffff9760ae42bd4e00003400083f1eff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff8301915fdbde16ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0313aaa3ffff9760aa42bd4e00003400083f1eff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff8301914bdbde16ff8301d1e92b00a9eb3301a9ed3b02a9ef7b03a90f423bd5ef2300f9ff17803deb0300aa8dffff970e0100340c407e396c0000350ce076398c000836ffc3221e29097f1e08097f1e09200d6dff17c03def2340f90f421bd5ef7b43a9ed3b42a9eb3341a9e92b40a9ff8301915f541917"
+local SITES = {
+  {off = 0xC7A03AC, orig = "018871bd", patch = "558be614"},
+  {off = 0xC7A02D0, orig = "018c71bd", patch = "a28be614"},
+  {off = 0xC787EFC, orig = "058c71bd", patch = "adece614"},
+  {off = 0xC787F1C, orig = "058c71bd", patch = "bbece614"},
+  {off = 0xC78DBD0, orig = "648e71bd", patch = "a4d5e614"},
+  {off = 0xC78DBF0, orig = "648e71bd", patch = "b2d5e614"},
+  {off = 0xB8FA1D4, orig = "60ae42bd", patch = "8d242115"},
+  {off = 0xB8FA1DC, orig = "60aa42bd", patch = "a1242115"},
+  {off = 0xC79869C, orig = "09200d6d", patch = "87abe614"},
+}
+
+local function fail(reason)
+  error(reason, 0)
+end
+
+local function readValues(items)
+  local values = gg.getValues(items)
+  if type(values) ~= "table" or #values ~= #items then
+    fail("GGのメモリ読取に失敗しました: " .. tostring(values))
+  end
+  return values
+end
+
+local function readNumber(addr, kind)
+  local value = readValues({{address = addr, flags = kind}})[1].value
+  local n = tonumber(value)
+  if not n then fail(string.format("数値を読めません: 0x%X", addr)) end
+  return n
+end
+
+local function u32(addr)
+  local n = readNumber(addr, gg.TYPE_DWORD)
+  return n < 0 and n + 4294967296 or n
+end
+
+local function u64(addr)
+  return readNumber(addr, gg.TYPE_QWORD)
+end
+
+local function pointer(addr)
+  local v = u64(addr)
+  if v < 0x10000 or v >= 0x1000000000000 or v % 1 ~= 0 then
+    fail(string.format("不正なポインタ: 0x%X", addr))
+  end
+  return v
+end
+
+local function readHex(addr, length)
+  local pieces = {}
+  for pos = 0, length - 1, 256 do
+    local count = math.min(256, length - pos)
+    local requests = {}
+    for k = 1, count do
+      requests[k] = {address = addr + pos + k - 1, flags = gg.TYPE_BYTE}
+    end
+    local got = readValues(requests)
+    for k = 1, count do
+      local b = tonumber(got[k].value)
+      if not b then fail("バイト値を読めません") end
+      pieces[#pieces + 1] = string.format("%02x", b % 256)
+    end
+  end
+  return table.concat(pieces)
+end
+
+local function checkedWrite(items)
+  local ok = gg.setValues(items)
+  if ok == false or type(ok) == "string" then
+    fail("GGのメモリ書込に失敗しました: " .. tostring(ok))
+  end
+end
+
+local function writeHex(addr, hex)
+  if #hex % 2 ~= 0 then fail("内部エラー: 16進数の長さが不正") end
+  local bytes = #hex / 2
+  for pos = 0, bytes - 1, 256 do
+    local count = math.min(256, bytes - pos)
+    local items = {}
+    for k = 1, count do
+      local offset = pos + k - 1
+      local b = tonumber(hex:sub(offset * 2 + 1, offset * 2 + 2), 16)
+      items[k] = {address = addr + offset, flags = gg.TYPE_BYTE,
+                  value = (b >= 128 and b - 256 or b)}
+    end
+    checkedWrite(items)
+  end
+  if readHex(addr, bytes) ~= hex:lower() then
+    fail(string.format("書込後の読戻しに失敗: 0x%X", addr))
+  end
+end
+
+local function writeNumber(addr, kind, value)
+  if kind == gg.TYPE_DWORD and value >= 2147483648 then
+    value = value - 4294967296
+  end
+  if kind == gg.TYPE_QWORD then
+    if type(value) ~= 'number' or value%1~=0 or math.abs(value)>=9007199254740992 then
+      fail('64ビットの書込値が不正です')
+    end
+    value=string.format('%.0f',value)
+  elseif kind == gg.TYPE_DWORD then
+    value=string.format('%.0f',value)
+  else
+    value=tostring(value)
+  end
+  checkedWrite({{address = addr, flags = kind, value = value}})
+end
+
+local function hasMask(n, mask)
+  while mask > 0 do
+    if mask % 2 == 1 and n % 2 == 1 then return true end
+    mask = math.floor(mask / 2)
+    n = math.floor(n / 2)
+  end
+  return false
+end
+
+local function findBase()
+  local regions = gg.getRangesList("libUnreal.so")
+  if type(regions) ~= "table" or #regions == 0 then
+    regions = gg.getRangesList("*libUnreal.so*")
+  end
+  if type(regions) ~= "table" or #regions == 0 then
+    fail("libUnreal.soが見つかりません。フィールドを開いてください")
+  end
+  for _, region in ipairs(regions) do
+    local addr = region.start
+    local good, header = pcall(readHex, addr, 4)
+    if good and header == "7f454c46" then
+      local identified, build = pcall(readHex, addr + 0x318, 20)
+      if identified and build == BUILD_ID then return addr end
+    end
+  end
+  fail("libUnreal.soのBuildIDが一致しません。対象ゲーム版を確認してください")
+end
+
+local function getPlayer(base)
+  local function objectItem(index)
+    local array = base + 0x14100B48
+    local count = u32(array + 0x24)
+    if index < 0 or index >= count or count > 10000000 then
+      fail("UObjectのインデックスが不正です")
+    end
+    local chunks = pointer(array + 0x10)
+    local chunk = pointer(chunks + math.floor(index / 65536) * 8)
+    local item = chunk + (index % 65536) * 24
+    if hasMask(u32(item + 8), 0x10200000) then
+      fail("破棄中のUObjectを検出しました")
+    end
+    return item
+  end
+
+  local world = pointer(base + 0x142C8718)
+  local playerCount = u32(world + 0x230)
+  if playerCount < 1 or playerCount > 16 then fail("プレイヤー未ロード") end
+  local weak = pointer(world + 0x228)
+  local item = objectItem(u32(weak))
+  if u32(weak + 4) == 0 or u32(weak + 4) ~= u32(item + 16) then
+    fail("プレイヤー参照が古くなっています")
+  end
+  local controller = pointer(item)
+  if readNumber(controller + 0x7EC, gg.TYPE_BYTE) % 256 ~= 1 then
+    fail("自キャラのControllerではありません")
+  end
+  local pawn = pointer(controller + 0x3D8)
+  local movement = pointer(pawn + 0x420)
+  local root = pointer(pawn + 0x1D0)
+  if u64(movement + 0x1B0) ~= pawn or u64(movement + 0xB8) ~= root then
+    fail("MovementComponentの所有関係が一致しません")
+  end
+  local pawnIndex = u32(pawn + 12)
+  local pawnItem = objectItem(pawnIndex)
+  local pawnSerial = u32(pawnItem + 16)
+  if pawnSerial == 0 or u64(pawnItem) ~= pawn then
+    fail("自キャラ参照が無効です")
+  end
+  local mvItem = objectItem(u32(movement + 12))
+  local serial = u32(mvItem + 16)
+  if serial == 0 or u64(mvItem) ~= movement then
+    fail("MovementComponent参照が無効です")
+  end
+  local controllerItem = objectItem(u32(controller + 12))
+  local controllerSerial = u32(controllerItem + 16)
+  if controllerSerial == 0 or u64(controllerItem) ~= controller then
+    fail("Controllerの参照が無効です")
+  end
+  local mode = readNumber(movement + 0x261, gg.TYPE_BYTE) % 256
+  if mode ~= 1 and mode ~= 2 and mode ~= 5 then
+    fail("地上または上下移動中に実行してください (mode=" .. tostring(mode) .. ")")
+  end
+  return {movement = movement, movementItem = mvItem, movementSerial = serial,
+          controller = controller, controllerItem = controllerItem,
+          controllerSerial = controllerSerial, pawn = pawn, mode = mode,
+          pawnIndex = pawnIndex, pawnSerial = pawnSerial}
+end
+
+local function checkPatchSpace(base)
+  local cave = base + CAVE_OFFSET
+  local data = base + DATA_OFFSET
+  local observedCode = readHex(cave, #CODE_HEX / 2)
+  local observedData = readHex(data, 128)
+  local fresh = observedCode == string.rep("00", #CODE_HEX / 2)
+             and observedData == string.rep("00", 128)
+  local owned = observedCode == CODE_HEX and observedData:sub(1, 16) == MAGIC
+  if not fresh and not owned then
+    fail("予約領域が使用中または不一致です。GODtatuを止めゲームを再起動してください")
+  end
+  for _, site in ipairs(SITES) do
+    local current = readHex(base + site.off, 4)
+    if current ~= site.orig and current ~= site.patch then
+      fail(string.format("元命令が一致しません: +0x%X", site.off))
+    end
+    if fresh and current ~= site.orig then
+      fail("他のARM64パッチが適用されています")
+    end
+  end
+  return fresh, owned
+end
+
+local function readFactor(data, bit, offset)
+  if not hasMask(u32(data + 28), bit) then return 1 end
+  local f = readNumber(data + offset, gg.TYPE_FLOAT)
+  if not f or f ~= f or f < 1 or f > 30 then
+    fail("保存済みの速度倍率が不正です")
+  end
+  return f
+end
+
+local function applySpeed(base, channel, factor)
+  local pausedBefore = gg.isProcessPaused()
+  if not pausedBefore and not gg.processPause() then
+    fail("ゲームの一時停止ができません。書き換えは行いません")
+  end
+
+  local writing = false
+  local pristine = false
+  local ok, result = pcall(function()
+    local fresh, owned = checkPatchSpace(base)
+    pristine = fresh
+    local data = base + DATA_OFFSET
+    local cave = base + CAVE_OFFSET
+    local ground = owned and readFactor(data, 1, 32) or 1
+    local air = owned and readFactor(data, 2, 36) or 1
+    if channel == "ground" then ground = factor
+    elseif channel == "air" then air = factor
+    else ground, air = 1, 1 end
+
+    if ground == 1 and air == 1 and fresh then
+      return "既に通常速度です。変更なし"
+    end
+
+    local player = nil
+    if ground ~= 1 or air ~= 1 then player = getPlayer(base) end
+
+    writing = true
+    writeNumber(data + 28, gg.TYPE_DWORD, 0)
+
+    if ground == 1 and air == 1 then
+      for _, site in ipairs(SITES) do writeHex(base + site.off, site.orig) end
+      writeNumber(data + 32, gg.TYPE_FLOAT, 1)
+      writeNumber(data + 36, gg.TYPE_FLOAT, 1)
+      writeNumber(data + 28, gg.TYPE_DWORD, 0)
+      return "通常速度に復元しました（地上・空中）"
+    end
+
+    writeHex(cave, CODE_HEX)
+    writeHex(data, string.rep("00", 128))
+    writeHex(data, MAGIC)
+    writeNumber(data + 8, gg.TYPE_QWORD, player.movement)
+    writeNumber(data + 16, gg.TYPE_QWORD, player.movementItem)
+    writeNumber(data + 24, gg.TYPE_DWORD, player.movementSerial)
+    writeNumber(data + 32, gg.TYPE_FLOAT, ground)
+    writeNumber(data + 36, gg.TYPE_FLOAT, air)
+    writeNumber(data + 40, gg.TYPE_QWORD, player.controller)
+    writeNumber(data + 48, gg.TYPE_QWORD, player.controllerItem)
+    writeNumber(data + 56, gg.TYPE_DWORD, player.controllerSerial)
+    writeNumber(data + 64, gg.TYPE_QWORD, player.pawn)
+    writeNumber(data + 72, gg.TYPE_QWORD, base + AIR_DATA_OFFSET)
+    for _, site in ipairs(SITES) do writeHex(base + site.off, site.patch) end
+    writeNumber(data + 28, gg.TYPE_DWORD,
+                (ground ~= 1 and 1 or 0) + (air ~= 1 and 2 or 0))
+
+    if readHex(cave, #CODE_HEX / 2) ~= CODE_HEX then
+      fail("ARM64コードの確認に失敗しました")
+    end
+    if math.abs(readFactor(data, 1, 32) - ground) > 0.0001 or math.abs(readFactor(data, 2, 36) - air) > 0.0001 then
+      fail("速度倍率の読み戻しが一致しません")
+    end
+    return "設定完了：地上 " .. multiplierText(ground) .. " / 空中 " .. multiplierText(air)
+  end)
+
+  if not ok and writing then
+    pcall(writeNumber, base + DATA_OFFSET + 28, gg.TYPE_DWORD, 0)
+    for _, site in ipairs(SITES) do
+      local valid, current = pcall(readHex, base + site.off, 4)
+      if valid and current == site.patch then
+        pcall(writeHex, base + site.off, site.orig)
+      end
+    end
+    if pristine then
+      pcall(writeHex, base + CAVE_OFFSET, string.rep("00", #CODE_HEX / 2))
+      pcall(writeHex, base + DATA_OFFSET, string.rep("00", 128))
+    end
+  end
+  if not pausedBefore then
+    local resumed, value = pcall(gg.processResume)
+    if not resumed or value == false then
+      fail("ゲームの再開に失敗しました。GGで一時停止を解除してください")
+    end
+  end
+  if not ok then fail(tostring(result)) end
+  return result
+end
+
+local movementWatch = {enabled = false, elapsed = 0}
+
+local function movementTargetMatches()
+  local info = gg.getTargetInfo()
+  if type(info) ~= "table" or not info.pid then return false end
+  local matches = info.packageName == GAME and info.x64 == true and info.pid == movementWatch.pid
+  if not matches then movementWatch.enabled = false end
+  return matches
+end
+
+local movementPatchWords = {}
+for i, site in ipairs(SITES) do
+  movementPatchWords[i] = tonumber(site.patch:sub(7, 8) .. site.patch:sub(5, 6) ..
+                                  site.patch:sub(3, 4) .. site.patch:sub(1, 2), 16)
+end
+
+local function movementPatchEnabled(base)
+  if readHex(base + DATA_OFFSET, 8) ~= MAGIC then return false end
+  local mask = u32(base + DATA_OFFSET + 28)
+  if mask < 1 or mask > 3 then return false end
+  local requests = {}
+  for i, site in ipairs(SITES) do
+    requests[i] = {address = base + site.off, flags = gg.TYPE_DWORD}
+  end
+  local values = readValues(requests)
+  for i, value in ipairs(values) do
+    if tonumber(value.value) % 4294967296 ~= movementPatchWords[i] then return false end
+  end
+  return true
+end
+
+local function movementAdopt(base)
+  movementWatch.enabled = false
+  movementWatch.elapsed = 0
+  base = base or findBase()
+  local info = gg.getTargetInfo()
+  if type(info) ~= "table" or info.packageName ~= GAME or info.x64 ~= true or not info.pid then
+    return
+  end
+  local _, owned = checkPatchSpace(base)
+  if not owned or not movementPatchEnabled(base) then return end
+  readFactor(base + DATA_OFFSET, 1, 32)
+  readFactor(base + DATA_OFFSET, 2, 36)
+  movementWatch.base = base
+  movementWatch.pid = info.pid
+  movementWatch.enabled = true
+end
+
+local function movementBinding(player)
+  return {
+    {offset = 8, flags = gg.TYPE_QWORD, value = player.movement},
+    {offset = 16, flags = gg.TYPE_QWORD, value = player.movementItem},
+    {offset = 24, flags = gg.TYPE_DWORD, value = player.movementSerial},
+    {offset = 40, flags = gg.TYPE_QWORD, value = player.controller},
+    {offset = 48, flags = gg.TYPE_QWORD, value = player.controllerItem},
+    {offset = 56, flags = gg.TYPE_DWORD, value = player.controllerSerial},
+    {offset = 64, flags = gg.TYPE_QWORD, value = player.pawn}
+  }
+end
+
+local function movementBindingMatches(base, player)
+  local fields = movementBinding(player)
+  local requests = {}
+  for i, field in ipairs(fields) do
+    requests[i] = {address = base + DATA_OFFSET + field.offset, flags = field.flags}
+  end
+  local values = readValues(requests)
+  for i, field in ipairs(fields) do
+    local value = tonumber(values[i].value)
+    if field.flags == gg.TYPE_DWORD then value = value % 4294967296 end
+    if value ~= field.value then return false end
+  end
+  return true
+end
+
+local function movementRebind(base)
+  if gg.isProcessPaused() then return end
+  if not gg.processPause() then fail("移動速度の引き継ぎ中にゲームを一時停止できません") end
+  local writing = false
+  local ok, err = pcall(function()
+    if not movementTargetMatches() then return end
+    if readHex(base + 0x318, 20) ~= BUILD_ID then
+      movementWatch.enabled = false
+      return
+    end
+    local _, owned = checkPatchSpace(base)
+    if not owned or not movementPatchEnabled(base) then movementWatch.enabled = false; return end
+    local valid, player = pcall(getPlayer, base)
+    if not valid or movementBindingMatches(base, player) then return end
+    local data = base + DATA_OFFSET
+    local mask = u32(data + 28)
+    readFactor(data, 1, 32)
+    readFactor(data, 2, 36)
+    writing = true
+    writeNumber(data + 28, gg.TYPE_DWORD, 0)
+    if u32(data + 28) ~= 0 then fail("移動速度の切り替えを確認できません") end
+    for _, field in ipairs(movementBinding(player)) do
+      writeNumber(data + field.offset, field.flags, field.value)
+    end
+    if not movementBindingMatches(base, player) then fail("移動速度の引き継ぎを確認できません") end
+    writeNumber(data + 28, gg.TYPE_DWORD, mask)
+    if u32(data + 28) ~= mask then fail("移動速度の再開を確認できません") end
+  end)
+  if not ok and writing then pcall(writeNumber, base + DATA_OFFSET + 28, gg.TYPE_DWORD, 0) end
+  local resumed, status = pcall(gg.processResume)
+  if not resumed or status == false then fail("ゲームの一時停止を解除してください") end
+  if not ok then fail(err) end
+end
+
+local function movementMaintain(elapsedMs)
+  if not movementWatch.enabled then return end
+  movementWatch.elapsed = movementWatch.elapsed + elapsedMs
+  if movementWatch.elapsed < 500 then return end
+  movementWatch.elapsed = 0
+  local ok, err = pcall(function()
+    if not movementTargetMatches() then return end
+    local base = movementWatch.base
+    if readHex(base + 0x318, 20) ~= BUILD_ID or not movementPatchEnabled(base) then
+      movementWatch.enabled = false
+      return
+    end
+    local valid, player = pcall(getPlayer, base)
+    if valid and not movementBindingMatches(base, player) then movementRebind(base) end
+  end)
+  if not ok then
+    movementWatch.enabled = false
+    gg.toast("移動速度: " .. tostring(err))
+  end
+end
+
+local originalApplySpeed = applySpeed
+applySpeed = function(base, channel, factor)
+  local result = originalApplySpeed(base, channel, factor)
+  movementAdopt(base)
+  return result
+end
+
+local STAMINA_CAVE = 0x10142B70
+local STAMINA_HEX = "3fa40471a00000543f1c0771600000543f400571810000540848218b01e15dbd0048211eff8302d186621e173fa40471a00000543f1c0771600000543f400571810000540848218b01a148bd0048211effc301d1fb51f8173fa40471a00000543f1c0771600000543f400571810000540848218b01e15dbd0048211ee923ba6db452f817"
+local STAMINA_LEGACY_CAVE = 0x10143600
+local STAMINA_LEGACY_HEX = "3fa40471600000543f1c0771810000540848218b01e15dbd0048211eff8302d1e45f1e173fa40471600000543f1c0771810000540848218b01a148bd0048211effc301d15b4ff8173fa40471600000543f1c0771810000540848218b01e15dbd0048211ee923ba6d1650f817"
+local STAMINA_SITES = {
+  {0xC8DB5AC, "ff8302d1", "719de114", "15a0e114"},
+  {0xFF573AC, "ffc301d1", "fcad0714", "9eb00714"},
+  {0xFF576BC, "e923ba6d", "43ad0714", "e3af0714"}
+}
+
+local function staminaSnapshot(base)
+  local code = readHex(base + STAMINA_CAVE, #STAMINA_HEX / 2)
+  if code ~= STAMINA_HEX and code ~= string.rep("00", #STAMINA_HEX / 2) then
+    fail("スタミナ用コード領域が使用されています")
+  end
+  local saved, orig, patched, legacy = {}, 0, 0, 0
+  for i, site in ipairs(STAMINA_SITES) do
+    local current = readHex(base + site[1], 4)
+    saved[i] = current
+    if current == site[2] then orig = orig + 1
+    elseif current == site[3] then patched = patched + 1
+    elseif current == site[4] then legacy = legacy + 1
+    else fail(string.format("スタミナ元命令が一致しません: +0x%X", site[1])) end
+  end
+  if patched > 0 and code ~= STAMINA_HEX then
+    fail("スタミナのコードが一致しません")
+  end
+  if legacy > 0 and readHex(base + STAMINA_LEGACY_CAVE, #STAMINA_LEGACY_HEX / 2) ~= STAMINA_LEGACY_HEX then
+    fail("旧スタミナのコードが一致しません")
+  end
+  local state = "partial"
+  if orig == #STAMINA_SITES then state = "off"
+  elseif patched == #STAMINA_SITES then state = "on"
+  elseif legacy == #STAMINA_SITES then state = "legacy" end
+  return {code = code, sites = saved, state = state}
+end
+
+local function staminaState(base)
+  local state = staminaSnapshot(base).state
+  if state == "partial" then fail("スタミナの切替が未完了です") end
+  return state == "on" or state == "legacy"
+end
+
+local function staminaInstruction(addr, hex)
+  local value = 0
+  for i = 0, 3 do
+    value = value + tonumber(hex:sub(i * 2 + 1, i * 2 + 2), 16) * 256 ^ i
+  end
+  writeNumber(addr, gg.TYPE_DWORD, value)
+  if readHex(addr, 4) ~= hex then fail("スタミナの書込確認に失敗しました") end
+end
+
+local function staminaTarget()
+  local info = gg.getTargetInfo()
+  if not info or info.packageName ~= GAME or info.x64 ~= true or not info.pid then
+    fail("対象のARM64ゲームを選択してください")
+  end
+  return info.pid
+end
+
+local function staminaApply(base, pid, requested)
+  local wasPaused = gg.isProcessPaused()
+  if not wasPaused and not gg.processPause() then fail("ゲームを一時停止できません") end
+  local before, touched, created, writtenCode = nil, {}, false, 0
+  local ok, outcome = pcall(function()
+    if staminaTarget() ~= pid or findBase() ~= base then fail("対象のゲームが変わりました") end
+    before = staminaSnapshot(base)
+    local enabled = requested
+    if enabled == nil then enabled = before.state == "off" end
+    if enabled and before.code ~= STAMINA_HEX then
+      created = true
+      for offset = 0, #STAMINA_HEX / 2 - 4, 4 do
+        writtenCode = offset + 4
+        staminaInstruction(base + STAMINA_CAVE + offset, STAMINA_HEX:sub(offset * 2 + 1, offset * 2 + 8))
+      end
+      if readHex(base + STAMINA_CAVE, #STAMINA_HEX / 2) ~= STAMINA_HEX then
+        fail("スタミナのコード確認に失敗しました")
+      end
+    end
+    for i, site in ipairs(STAMINA_SITES) do
+      local wanted = enabled and site[3] or site[2]
+      if before.sites[i] ~= wanted then
+        touched[#touched + 1] = i
+        staminaInstruction(base + site[1], wanted)
+      end
+    end
+    local expected = enabled and "on" or "off"
+    if staminaSnapshot(base).state ~= expected then fail("スタミナの切替確認に失敗しました") end
+    return enabled and "ON" or "OFF"
+  end)
+  if not ok and before then
+    local rollbackOK, rollbackError = pcall(function()
+      for n = #touched, 1, -1 do
+        local i = touched[n]
+        local site = STAMINA_SITES[i]
+        local current = readHex(base + site[1], 4)
+        if current ~= site[2] and current ~= site[3] and current ~= site[4] then
+          fail("スタミナの命令が変更されています")
+        end
+        staminaInstruction(base + site[1], before.sites[i])
+      end
+      if created then
+        for offset = 0, writtenCode - 4, 4 do
+          staminaInstruction(base + STAMINA_CAVE + offset, "00000000")
+        end
+      end
+      for i, site in ipairs(STAMINA_SITES) do
+        if readHex(base + site[1], 4) ~= before.sites[i] then fail("スタミナの復元確認に失敗しました") end
+      end
+      if readHex(base + STAMINA_CAVE, #STAMINA_HEX / 2) ~= before.code then
+        fail("スタミナのコード復元を確認できません")
+      end
+    end)
+    if not rollbackOK then
+      fail(tostring(outcome) .. "\n復元を確認できないため一時停止中です。ゲームを再起動してください。\n" .. tostring(rollbackError))
+    end
+  end
+  if not wasPaused then
+    local resumed, value = pcall(gg.processResume)
+    if not resumed or value == false then fail("一時停止の解除に失敗しました") end
+  end
+  if not ok then fail(tostring(outcome)) end
+  return outcome
+end
+
+local function changeStamina()
+  local pid = staminaTarget()
+  local base = findBase()
+  gg.toast("スタミナ無限: " .. staminaApply(base, pid, nil))
+end
+
+local function staminaUpgrade()
+  local pid = staminaTarget()
+  local base = findBase()
+  if staminaSnapshot(base).state == "legacy" then
+    staminaApply(base, pid, true)
+  end
+end
+
+
+local partDamage = (function()
+  local CODE = "110080520500001431008052030000145100805201000014ff4305d1e00700a9e20f01a9e41702a9e61f03a9e82704a9ea2f05a9ec3706a9ee3f07a9f24f08a9f45709a9f65f0aa9f8670ba9fa6f0ca9fc770da9fe7300f908423bd529443bd5e8270fa908443bd5e88300f9e08708adfc03112afa830591542e0058976240b99f070071400000545f0700b9881240b99f0b0071201400541f050071c00000541f09007180000054882240b91f05007141290054fb031f2ac84e43b9e8280034c84a43b9a828f837481740f9891a40f91f0109eb21280054a82a40b9e8271036c8270037a8274837c86a473968270037c87e41b9097917533ffd0371e0260054882240b91f050071e1000054c8a641f9890e40f91f0109eb610000543b0080520a000014881240b91f050071600000541f09007121250054c8a241f9890e40f91f0109eba12400549f070071000c00547b0b0035891240b93f050071400b0054891640b93f090071832300543f79007148230054c862473988020037c06a43fd0800669e09f974d33ffd1f71e00100540820601ea1010054c0f242fd0800669e09f974d33ffd1f71600000540820601eac050054c07e41bd0820201e6d00005400c0221e28000014cd000094000a00349215001219088052840202914806128b9810088b08ffdf884803003428030037090740b93f01176bc10200540aaf40a95f010ceb610200547f010deb210200540aaf41a95f010eebc10100547f010feb81010054001740fdbf3903d509ffdf881f01096be10000540800669e09f974d33ffd1f71600000540820601ecc00005452060011521600123907007101fcff542b000014891640b93f090071631b00543f790071281b00542101631e0008611e0040621e0800261e097917533ffd0371401a00540820201e0d1a0054896240b93f01176ba1190054480300b9fa0700f9e9020132490700b9c8000014e8031f2af7ffff17a81c0018f5ffff17480740b9e90201321f01096b0118005428008052480700b949130091e90700f97b000034882600b9b9000014891240b93f090071c1160054885a00b9b400001428008052885e00b9b10000141f090071e1150054a82a40b9a815003688151037681548376802403928150034c8a241f9890e40f91f0109eba1140054c84e43b968140034c84a43b92814f83728008052885200b9c86a4739a8130037c862473968130037c06a43fd0800669e09f974d33ffd1f71c01200540820601e81120054c0f242fd0800669e09f974d33ffd1f71e01100540820601ead110054550000946011003442008052921500121908805284020291e0031faae1031f2a4806128b9810088b08ffdf886803003768020034090740b93f01176b010200540aaf40a95f010ceb810200547f010deb410200540aaf41a95f010eebe10100547f010feba1010054bf3903d509ffdf881f01096b6003005408000014bf3903d509ffdf881f01096b81000054600000b5e00318aae103082a520600115216001239070071e1fbff54800000b4f80300aae803012a0b00001486920191c8fc5f880905001129150012c9fc0a88ea030035121500124806128b9810088b08ffdf8809ff5f883f01086be1020054c90200372b0500110bff0a888a020035bf3a03d5170700b90cb700a90ebf01a9001700fd09090011490000354900805209ff9f88886240b91f01176b41080054881240b91f090071e107005428008052885600b93c0000145f3f03d54204007101f6ff5438000014fb031eaa4c0a00586b0a0058c00206911e00009460030034c0e206911b00009400030034c022079118000094a0020034c0820d911500009440020034cda641f9ee031faacfa241f98c010dca8c7d0b9b8c010eca8c7d0b9b8c010fca8c7d0b9bc87643b98c0108ca8c7d0b9bc89243b98c0108ca8c7d0b9b2000805260031fd60000805260031fd6090840b93f050471280200548c0109ca8c7d0b9b89010034080040f91f4140f1630100540afd70d32a0100b5080100370a2540788c010aca8c7d0b9b2905007181ffff5420008052c0035fd600008052c0035fd690e20091107a7cf8e08748adf18340f911441bd5f17f40f931441bd5f17b40f911421bd5e00740a9e20f41a9e41742a9e61f43a9e82744a9ea2f45a9ec3746a9ee3f47a9f24f48a9f45749a9f65f4aa9f8674ba9fa6f4ca9fc774da9fe7340f9ff43059100021fd6000000000000000025232284e49cf2cbb3010000000100008096184b00000000"
+  local POINTER_OFFSET = 1600
+  local CAVE_MAGIC = "47474e4554313654" -- GGNET16T
+  local DATA_MAGIC = "47474e4554313644" -- GGNET16D
+  local SITES = {
+    {site=0x112BFACC, orig="a80240f9", patch="6d0dba17", cave=0x10143080, size=0x80, entry=0, kind=0, resume="8af24514"},
+    {site=0x112BFC20, orig="20013fd6", patch="440eba17", cave=0x10143530, size=0x80, entry=8, kind=1, resume="b3f14514"},
+    {site=0x112BFDCC, orig="281740f9", patch="f90bba17", cave=0x10142DB0, size=0x1D0, entry=16, kind=2, resume="fef34514"}
+  }
+  local GUARDS = {
+    {0x112BFAC4, "a8aa4039a8200037"},
+    {0x112BFAD0, "e00315aa8200805208bd40f900013fd6"},
+    {0x112BFC14, "29c140f908010012e8230039"},
+    {0x112BFC24, "c8624739e9234039e1230091e00315aa"},
+    {0x112BFDC4, "e30313aa5d000094"},
+    {0x112BFDD0, "a9835ff81f0109eb010a005420008052"}
+  }
+  local cached, allocated, nextPoll = nil, nil, 0
+
+  local function active(mode, protect)
+    return mode > 0 or protect == 1
+  end
+
+  local function word(value)
+    local bytes = {}
+    for i = 1, 4 do
+      bytes[i] = string.format("%02x", value % 256)
+      value = math.floor(value / 256)
+    end
+    return table.concat(bytes)
+  end
+
+  local function quad(value)
+    return word(value % 4294967296) .. word(math.floor(value / 4294967296))
+  end
+
+  local function number(hex)
+    local value = 0
+    for i = 0, #hex / 2 - 1 do
+      local byte = tonumber(hex:sub(i * 2 + 1, i * 2 + 2), 16)
+      if not byte then fail("通信処理のデータを読めません") end
+      value = value + byte * 256 ^ i
+    end
+    return value
+  end
+
+  local function field(hex, offset, size)
+    return number(hex:sub(offset * 2 + 1, (offset + size) * 2))
+  end
+
+  local function validPage(value)
+    return type(value) == "number" and value >= 0x10000 and
+           value < 0x1000000000000 and value % 4096 == 0
+  end
+
+  local function target()
+    local info = gg.getTargetInfo()
+    if not info or info.packageName ~= GAME or info.x64 ~= true or not info.pid then
+      fail("対象のARM64ゲームを選択してください")
+    end
+    return info.pid
+  end
+
+  local function put(addr, hex)
+    if #hex % 8 ~= 0 then fail("書込データの長さが不正です") end
+    local items = {}
+    for offset = 0, #hex / 2 - 4, 4 do
+      local value = number(hex:sub(offset * 2 + 1, offset * 2 + 8))
+      if value >= 2147483648 then value = value - 4294967296 end
+      items[#items + 1] = {address = addr + offset, flags = gg.TYPE_DWORD,
+                          value = string.format("%.0f", value)}
+    end
+    checkedWrite(items)
+    if readHex(addr, #hex / 2) ~= hex then fail("書込後の確認に失敗しました") end
+  end
+
+  local function codeImage(dataPage)
+    return CODE:sub(1, POINTER_OFFSET * 2) .. quad(dataPage) ..
+           CODE:sub(POINTER_OFFSET * 2 + 17)
+  end
+
+  local function caveImage(base, codePage, dataPage, site)
+    local image = "ff4300d1f04700a95000005800021fd6" .. quad(codePage + site.entry) ..
+                  "1f2003d51f2003d5" .. "f047c1a8" .. site.orig .. site.resume ..
+                  string.rep("1f2003d5", 5) .. CAVE_MAGIC .. quad(base) ..
+                  quad(codePage) .. quad(dataPage) .. word(#CODE / 2) .. word(site.kind)
+    if #image > site.size * 2 then fail("通信処理の領域が不足しています") end
+    return image .. string.rep("00", site.size - #image / 2)
+  end
+
+  local function header(base, mode, factor, player, epoch, protect)
+    local index = player and player.pawnIndex or 0
+    local serial = player and player.pawnSerial or 0
+    return DATA_MAGIC .. quad(base) .. word(mode) .. word(factor) ..
+           word(index) .. word(serial) .. word(protect or 0) .. string.rep("00", 12) ..
+           quad(base + 0x112F22E0) .. quad(base + SITES[1].cave + 0x20) ..
+           quad(base + SITES[2].cave + 0x20) .. quad(base + SITES[3].cave + 0x20) ..
+           string.rep("00", 16) .. word(epoch) .. string.rep("00", 28)
+  end
+
+  local function snapshot(base)
+    if readHex(base + 0xCF284D0, 4) ~= "20292a1e" then
+      fail("旧版の部位破壊が残っています。ゲームを再起動してからこの版を実行してください")
+    end
+    if readHex(base + 0x101435E0, 24) ~= string.rep("00", 24) then
+      fail("旧版の通信設定が残っています。ゲームを再起動してからこの版を実行してください")
+    end
+    for _, guard in ipairs(GUARDS) do
+      if readHex(base + guard[1], #guard[2] / 2) ~= guard[2] then
+        fail("対象の通信処理が一致しません")
+      end
+    end
+    local result = {caves = {}, hooks = {}}
+    local blank, originals, patched = true, 0, 0
+    for i, site in ipairs(SITES) do
+      local cave = readHex(base + site.cave, site.size)
+      local hook = readHex(base + site.site, 4)
+      result.caves[i], result.hooks[i] = cave, hook
+      if cave ~= string.rep("00", site.size) then blank = false end
+      if hook == site.orig then originals = originals + 1
+      elseif hook == site.patch then patched = patched + 1
+      else fail("通信処理に別の書き換えが残っています。ゲームを再起動してください") end
+    end
+    if blank and originals == #SITES then
+      result.fresh, result.mode, result.factor, result.epoch = true, 0, 1, 1
+      result.protect, result.protectApplied = 0, 0
+      result.pawnIndex, result.pawnSerial = 0, 0
+      return result
+    end
+    local descriptor = result.caves[3]:sub(0x40 * 2 + 1, 0x68 * 2)
+    if descriptor:sub(1, 16) ~= CAVE_MAGIC or field(descriptor, 8, 8) ~= base then
+      fail("旧版または別のコードが残っています。ゲームを再起動してからこの版を実行してください")
+    end
+    local codePage, dataPage = field(descriptor, 16, 8), field(descriptor, 24, 8)
+    if not validPage(codePage) or not validPage(dataPage) or codePage == dataPage then
+      fail("通信処理の参照が不正です。ゲームを再起動してください")
+    end
+    for i, site in ipairs(SITES) do
+      if result.caves[i] ~= caveImage(base, codePage, dataPage, site) then
+        fail("通信処理のコードが一致しません。ゲームを再起動してください")
+      end
+    end
+    if readHex(codePage, #CODE / 2) ~= codeImage(dataPage) then
+      fail("通信処理の実行コードが一致しません。ゲームを再起動してください")
+    end
+    local data = readHex(dataPage, 128)
+    if data:sub(1, 16) ~= DATA_MAGIC or field(data, 8, 8) ~= base or
+       data:sub(81, 96) ~= string.rep("00", 8) or
+       field(data, 48, 8) ~= base + 0x112F22E0 or
+       field(data, 56, 8) ~= base + SITES[1].cave + 0x20 or
+       field(data, 64, 8) ~= base + SITES[2].cave + 0x20 or
+       field(data, 72, 8) ~= base + SITES[3].cave + 0x20 or
+       data:sub(209) ~= string.rep("00", 24) or field(data, 100, 4) > 63 then
+      fail("通信処理のデータが一致しません。ゲームを再起動してください")
+    end
+    local mode, factor, epoch = field(data, 16, 4), field(data, 20, 4), field(data, 96, 4)
+    local protect, protectApplied = field(data, 32, 4), field(data, 36, 4)
+    local index, serial = field(data, 24, 4), field(data, 28, 4)
+    if mode > 2 or protect > 1 or protectApplied > 1 or factor < 1 or factor > 30 or
+       (mode < 2 and factor ~= 1) or (mode == 2 and factor < 2) or
+       epoch < 1 or epoch > 2147483647 or
+       (active(mode, protect) and (serial == 0 or index >= 10000000)) or
+       (not active(mode, protect) and (index ~= 0 or serial ~= 0)) then
+      fail("通信処理の設定が一致しません")
+    end
+    if (not active(mode, protect) and originals ~= #SITES) or
+       (active(mode, protect) and patched ~= #SITES) then
+      fail("通信処理の切替が未完了です。ゲームを再起動してください")
+    end
+    result.fresh, result.mode, result.factor, result.epoch = false, mode, factor, epoch
+    result.protect, result.protectApplied = protect, protectApplied
+    result.codePage, result.dataPage, result.data = codePage, dataPage, data
+    result.pawnIndex, result.pawnSerial = index, serial
+    result.received, result.learned = field(data, 80, 4), field(data, 84, 4)
+    result.applied, result.missed = field(data, 88, 4), field(data, 92, 4)
+    return result
+  end
+
+  local function pages(base, pid)
+    if allocated and allocated.base == base and allocated.pid == pid then
+      return allocated.codePage, allocated.dataPage
+    end
+    local codePage = gg.allocatePage(gg.PROT_READ + gg.PROT_WRITE + gg.PROT_EXEC)
+    if not validPage(codePage) then fail("通信処理用の実行領域を確保できません") end
+    local dataPage = gg.allocatePage(gg.PROT_READ + gg.PROT_WRITE)
+    if not validPage(dataPage) or codePage == dataPage then
+      fail("通信処理用のデータ領域を確保できません")
+    end
+    allocated = {base = base, pid = pid, codePage = codePage, dataPage = dataPage}
+    return codePage, dataPage
+  end
+
+  local function apply(base, pid, mode, factor, protect)
+    if mode ~= 0 and mode ~= 1 and mode ~= 2 then fail("モードが不正です") end
+    if protect ~= 0 and protect ~= 1 then fail("マルチ無敵の設定が不正です") end
+    if mode ~= 2 then factor = 1 end
+    if type(factor) ~= "number" or factor % 1 ~= 0 or factor < 1 or factor > 30 or
+       (mode == 2 and factor < 2) then fail("倍率は2～30倍を選択してください") end
+    local wasPaused = gg.isProcessPaused()
+    if not wasPaused and not gg.processPause() then fail("ゲームを一時停止できません") end
+    local before, touched, player = nil, false, nil
+    local ok, result = pcall(function()
+      if target() ~= pid or findBase() ~= base then fail("対象のゲームが変わりました") end
+      before = snapshot(base)
+      if active(mode, protect) then player = getPlayer(base) end
+      if before.fresh and not active(mode, protect) then return false end
+      if before.mode == mode and before.factor == factor and before.protect == protect and
+         (not active(mode, protect) or (before.pawnIndex == player.pawnIndex and before.pawnSerial == player.pawnSerial)) then
+        return active(mode, protect)
+      end
+      if target() ~= pid or findBase() ~= base then fail("対象のゲームが変わりました") end
+      local codePage, dataPage = before.codePage, before.dataPage
+      if before.fresh then
+        codePage, dataPage = pages(base, pid)
+      else
+        before.dataFull = readHex(dataPage, 4096)
+      end
+      if target() ~= pid or findBase() ~= base then fail("対象のゲームが変わりました") end
+      touched = true
+      if before.fresh then
+        put(codePage, codeImage(dataPage) .. string.rep("00", 4096 - #CODE / 2))
+        put(dataPage, header(base, 0, 1, nil, before.epoch) .. string.rep("00", 4096 - 128))
+        for _, site in ipairs(SITES) do
+          put(base + site.cave, caveImage(base, codePage, dataPage, site))
+        end
+      end
+      put(dataPage + 16, word(0))
+      local epoch = before.epoch
+      local reset = before.mode ~= mode or before.protect ~= protect or
+                    (active(mode, protect) and (before.pawnIndex ~= player.pawnIndex or before.pawnSerial ~= player.pawnSerial))
+      if reset then
+        epoch = epoch + 1
+        if epoch > 2147483647 then
+          put(dataPage + 128, string.rep("00", 4096 - 128))
+          epoch = 1
+        end
+      end
+      local desired = header(base, 0, factor, player, epoch)
+      if not reset and before.data then
+        desired = desired:sub(1, 160) .. before.data:sub(161, 192) .. desired:sub(193, 200) .. before.data:sub(201, 208) .. desired:sub(209)
+        desired = desired:sub(1, 72) .. before.data:sub(73, 80) .. desired:sub(81)
+      end
+      put(dataPage, desired)
+      for _, site in ipairs(SITES) do
+        put(base + site.site, active(mode, protect) and site.patch or site.orig)
+      end
+      put(dataPage + 32, word(protect))
+      put(dataPage + 16, word(mode))
+      local after = snapshot(base)
+      if after.mode ~= mode or after.factor ~= factor or after.epoch ~= epoch or after.protect ~= protect or
+         (active(mode, protect) and (after.pawnIndex ~= player.pawnIndex or after.pawnSerial ~= player.pawnSerial)) then
+        fail("切替後の確認に失敗しました")
+      end
+      return active(mode, protect)
+    end)
+    if not ok and before and touched then
+      local restored, reason = pcall(function()
+        if target() ~= pid or findBase() ~= base then fail("対象のゲームが変わりました") end
+        for i, site in ipairs(SITES) do put(base + site.site, before.hooks[i]) end
+        if not before.fresh then
+          put(before.codePage, codeImage(before.dataPage))
+          put(before.dataPage, before.dataFull)
+        end
+        for i, site in ipairs(SITES) do put(base + site.cave, before.caves[i]) end
+        local restoredState = snapshot(base)
+        if restoredState.mode ~= before.mode or restoredState.factor ~= before.factor or restoredState.protect ~= before.protect or
+           restoredState.fresh ~= before.fresh then fail("切替前の状態を復元できません") end
+      end)
+      if not restored then
+        fail(tostring(result) .. "\n復元を確認できないため一時停止中です。ゲームを再起動してください。\n" .. tostring(reason))
+      end
+    end
+    if not wasPaused then
+      local info = gg.getTargetInfo()
+      if not info or info.packageName ~= GAME or info.x64 ~= true or info.pid ~= pid then
+        cached = nil
+        fail((not ok and tostring(result) .. "\n" or "") ..
+             "対象のゲームが変わったため、元のゲームの一時停止を解除できていません。元のゲームを選び直して再開してください")
+      end
+      local resumed, value = pcall(gg.processResume)
+      if not resumed or value == false then fail("一時停止の解除に失敗しました") end
+    end
+    if not ok then fail(tostring(result)) end
+    cached = active(mode, protect) and {base = base, pid = pid, mode = mode, factor = factor, protect = protect,
+              pawnIndex = player.pawnIndex, pawnSerial = player.pawnSerial} or nil
+    nextPoll = os.time() + 2
+    return result
+  end
+
+  local function inspect()
+    local pid = target()
+    local base = findBase()
+    local state = snapshot(base)
+    if active(state.mode, state.protect) then
+      cached = {base = base, pid = pid, mode = state.mode, factor = state.factor, protect = state.protect,
+                pawnIndex = state.pawnIndex, pawnSerial = state.pawnSerial}
+    else cached = nil end
+    if state.mode ~= 2 then return false, nil end
+    local label = multiplierText(state.factor)
+    if state.applied == 1 then return true, label .. "・送信適用済み" end
+    if state.learned == 1 then return true, label .. "・基準取得済み" end
+    if state.received == 1 then return true, label .. "・通常攻撃の基準待ち" end
+    return true, label .. "・初回攻撃待ち"
+  end
+
+  local function selectFactor()
+    local pid = target()
+    local base = findBase()
+    local state = snapshot(base)
+    local current = state.mode == 2 and state.factor or 1
+    local options = {"1倍 [OFF]"}
+    for i = 2, 30 do options[i] = multiplierText(i) end
+    local chosen = gg.choice(options, current, "マルチ部位破壊")
+    if not chosen then return end
+    if chosen == 1 and state.mode == 1 then return end
+    local mode = chosen == 1 and 0 or 2
+    apply(base, pid, mode, chosen, state.protect)
+    gg.toast("マルチ部位破壊: " .. (mode == 0 and "OFF" or multiplierText(chosen)))
+  end
+
+  local function multiState(base)
+    local state = snapshot(base)
+    if state.fresh then return "fresh" end
+    return state.mode == 1 and "active" or "parked"
+  end
+
+  local function multiToggle()
+    local pid = target()
+    local base = findBase()
+    local state = snapshot(base)
+    local mode = state.mode == 1 and 0 or 1
+    apply(base, pid, mode, 1, state.protect)
+    gg.toast("マルチワンパン: " .. (mode == 1 and "ON" or "OFF"))
+  end
+
+  local function invInspect()
+    local pid = target()
+    local base = findBase()
+    local state = snapshot(base)
+    if active(state.mode, state.protect) then
+      cached = {base = base, pid = pid, mode = state.mode, factor = state.factor, protect = state.protect,
+                pawnIndex = state.pawnIndex, pawnSerial = state.pawnSerial}
+    else cached = nil end
+    if state.protect ~= 1 then return false, nil end
+    return true, state.protectApplied == 1 and "送信適用済み" or nil
+  end
+
+  local function invToggle()
+    local pid = target()
+    local base = findBase()
+    local state = snapshot(base)
+    local protect = state.protect == 1 and 0 or 1
+    apply(base, pid, state.mode, state.factor, protect)
+    gg.toast("マルチ無敵: " .. (protect == 1 and "ON" or "OFF"))
+  end
+
+  local function poll()
+    if not cached or os.time() < nextPoll then return end
+    nextPoll = os.time() + 2
+    local info = gg.getTargetInfo()
+    if not info or info.packageName ~= GAME or info.x64 ~= true or info.pid ~= cached.pid then
+      cached = nil
+      return
+    end
+    local ok, player = pcall(getPlayer, cached.base)
+    if not ok then return end
+    if player.pawnIndex == cached.pawnIndex and player.pawnSerial == cached.pawnSerial then return end
+    local saved = cached
+    local rebound, reason = pcall(apply, saved.base, saved.pid, saved.mode, saved.factor, saved.protect)
+    if not rebound then
+      cached = nil
+      gg.alert("マルチ機能の再接続に失敗しました。\n" .. tostring(reason))
+    end
+  end
+
+  return {inspect = inspect, selectFactor = selectFactor, multiState = multiState,
+          multiToggle = multiToggle, invInspect = invInspect, invToggle = invToggle, poll = poll}
+end)()
+
+local function changeMovementSpeed()
+  local base = findBase()
+  local _, owned = checkPatchSpace(base)
+  local current = owned and readFactor(base + DATA_OFFSET, 1, 32) or 1
+  local options = {"OFF（1倍）"}
+  for factor = 2, 15 do options[#options + 1] = multiplierText(factor) end
+  local selected = current % 1 == 0 and current <= 15 and current or nil
+  local chosen = gg.choice(options, selected, "移動速度")
+  if not chosen then return end
+  applySpeed(base, "ground", chosen)
+  gg.toast("移動速度: " .. (chosen == 1 and "OFF" or multiplierText(chosen)))
+end
+
+local AIR_CAVE_OFFSET = 0x10142A88
+local AIR_DATA_OFFSET = 0x145D4800
+local AIR_MAGIC = "4744544149523137"
+local AIR_OWNER = "4747414952303031"
+local AIR_SEGMENTS = {
+  {off = 0x0, hex = "902402d010022091110640f91f0011eb61020054112640b931020034112e40f9f10100b4311240b90f6240b93f020f6b6101005411e440f90f0a40f93f020febe1000054115c40f90f0e40f93f020feb61000054510000b44a000014ef3bb66d1845191700000000000000000000000000000000000000000000000000000000902402d010022091110640f91f0011eb61020054112640b931020034112e40f9f10100b4311240b90f6240b93f020f6b6101005411e440f90f0a40f93f020febe1000054115c40f90f0e40f93f020feb61000054510000b42a000014ef3bb66d79511917"},
+  {off = 0x180, hex = "114240b9310b003531008052114200b9ff0302d1fd7b00a9f35301a9f55b02a9e81b00fde13b00b9fd030091f30300aaf40310aa0840201e952a40b9912640b93f0a0071a0050054718649393f06007141060054962e40b9bf02166b6000005443000094200600347f7200f9e00313aa0041201ee13b40b9d37819977f7200f9912640b93f06007141050054910e40f9201a41fd811a40fd0238611e42c0601e0310611e4020631e060400540d02005491bb80522302631e4020631e2c0300542b00009420030034910e40f9201a41fd811a40fd0238611e42c0601e0390641e4020631e260200540c020054802600fd9f3a00b9120000149f2600b97f7200f9e00313aa6100805202008052698f19979f3a00b90a000014d1078052060000145108805204000014310880520200001471088052913a00b99f2600b9913e40b931060011913e00b99f4200b9bf3b03d5952e00b9e81b40fdf55b42a9f35341a9fd7b40a9ff030291c0035fd6fd7bbfa9910e40f9208ac03d811a40fde017803de13300fd800a40f9e143019102008052030080d224008052a36e6e97fd7bc1a8c0035fd6"},
+  {off = 0x500, hex = "902402d010022091110640f91f0011eba1020054112640b93f06007141020054112e40f9311240b90f6240b93f020f6ba10100543f040071600100543f080071e00000543f0c0071a00000543f140071600000541f2600b9030000142100805202008052ff4301d1b38e19170000000000000000000000000000000000000000902402b010022091110640f91f0011eba1020054112640b93f06007141020054112e40f9311240b90f6240b93f020f6ba10100543f040071600100543f080071e00000543f0c0071a00000543f140071600000541f2600b9030000142100805202008052fd7bbca9ee996517"}
+}
+local AIR_SITES = {
+  {0xC793F44, "ef3bb66d", "d1bae614"},
+  {0xC797148, "ef3bb66d", "70aee614"},
+  {0xC7A6AB8, "ff4301d1", "3471e614"},
+  {0xDAA9824, "fd7bbca9", "f9659a14"}
+}
+
+local function airState(base)
+  local blank, installed = true, true
+  for _, part in ipairs(AIR_SEGMENTS) do
+    local got = readHex(base + AIR_CAVE_OFFSET + part.off, #part.hex / 2)
+    if got ~= string.rep("00", #part.hex / 2) then blank = false end
+    if got ~= part.hex then installed = false end
+  end
+  local data = base + AIR_DATA_OFFSET
+  local dataHex = readHex(data, 128)
+  local orig, patched = 0, 0
+  for _, site in ipairs(AIR_SITES) do
+    local got = readHex(base + site[1], 4)
+    if got == site[2] then orig = orig + 1
+    elseif got == site[3] then patched = patched + 1
+    else fail(string.format("空中浮遊の元命令が一致しません: +0x%X", site[1])) end
+  end
+  if blank and dataHex == string.rep("00", 128) and orig == #AIR_SITES then
+    return "fresh"
+  end
+  if installed and dataHex:sub(1, 16) == AIR_MAGIC then
+    if orig == #AIR_SITES then return "parked" end
+    if patched == #AIR_SITES and u32(data + 36) == 1 then return "active" end
+  end
+  fail("空中浮遊のメモリ状態が不一致です")
+end
+
+local function airPaused(action)
+  if gg.isProcessPaused() then
+    fail("ゲームの一時停止を解除してから実行してください")
+  end
+  if not gg.processPause() then fail("ゲームを一時停止できません") end
+  local ok, outcome = pcall(action)
+  local resumed, value = pcall(gg.processResume)
+  if not resumed or value == false then
+    fail("ゲームを再開できません。GGで一時停止を解除してください")
+  end
+  if not ok then fail(tostring(outcome)) end
+  return outcome
+end
+
+local function airPlayer(base)
+  local p = getPlayer(base)
+  local root = pointer(p.pawn + 0x1D0)
+  if u64(p.movement + 0xB8) ~= root then fail("Rootの所有関係が変化しました") end
+  local z = readNumber(root + 0x230, gg.TYPE_DOUBLE)
+  if z ~= z or math.abs(z) > 1e9 then fail("高度座標が不正です") end
+  p.root = root
+  p.z = z
+  return p
+end
+
+local function airOwned(base)
+  return readHex(base + AIR_DATA_OFFSET + 120, 8) == AIR_OWNER
+end
+
+local function airForceOff(base)
+  if not airOwned(base) then return end
+  airPaused(function()
+    for _, site in ipairs(AIR_SITES) do
+      local got = readHex(base + site[1], 4)
+      if got ~= site[2] and got ~= site[3] then
+        fail("別のパッチが適用されています")
+      end
+    end
+    for _, site in ipairs(AIR_SITES) do
+      if readHex(base + site[1], 4) == site[3] then
+        writeHex(base + site[1], site[2])
+      end
+    end
+    writeNumber(base + AIR_DATA_OFFSET + 36, gg.TYPE_DWORD, 0)
+  end)
+end
+
+local function airWait(base, seq, limit)
+  for i = 1, limit do
+    if u32(base + AIR_DATA_OFFSET + 44) == seq then return true end
+    gg.sleep(10)
+  end
+  return u32(base + AIR_DATA_OFFSET + 44) == seq
+end
+
+local function airNextSeq(base)
+  local seq = (u32(base + AIR_DATA_OFFSET + 40) + 1) % 4294967296
+  if seq == 0 then seq = 1 end
+  return seq
+end
+
+local function airEnable(base, metres)
+  local state = airState(base)
+  if state ~= "fresh" and not airOwned(base) then
+    fail("GODtatu側の上下移動をOFFにしてゲームを再起動してください")
+  end
+  local data = base + AIR_DATA_OFFSET
+  local p = airPlayer(base)
+  if p.mode ~= 1 then
+    fail("空中浮遊の開始・高度変更はWalking（地上判定1）が必要です")
+  end
+  if state == "active" then
+    if u64(data + 8) ~= p.movement or u32(data + 96) ~= p.movementSerial or
+       u64(data + 16) ~= p.pawn or u64(data + 24) ~= p.root then
+      fail("保存中のキャラと現在のキャラが一致しません")
+    end
+  end
+  local baseZ = state == "active" and readNumber(data + 112, gg.TYPE_DOUBLE) or p.z
+  local targetZ = baseZ + metres * 100
+  if targetZ ~= targetZ or math.abs(targetZ) >= 1e9 then
+    fail("指定高度が範囲外です")
+  end
+  local seq = state == "active" and airNextSeq(base) or 1
+  local didWrite = false
+  local ok, problem = pcall(function()
+    airPaused(function()
+      if airState(base) ~= state then fail("書込直前に状態が変更されました") end
+      local live = airPlayer(base)
+      if live.movement ~= p.movement or live.movementSerial ~= p.movementSerial or
+         live.pawn ~= p.pawn or live.root ~= p.root or live.mode ~= 1 then
+        fail("書込直前にプレイヤー状態が変わりました")
+      end
+      if state ~= "active" then
+        if u32(data + 64) ~= 0 then fail("前の移動処理が終了していません") end
+        didWrite = true
+        if state == "fresh" then
+          for _, part in ipairs(AIR_SEGMENTS) do
+            writeHex(base + AIR_CAVE_OFFSET + part.off, part.hex)
+          end
+        end
+        writeHex(data, string.rep("00", 128))
+        writeHex(data, AIR_MAGIC)
+        writeNumber(data + 8, gg.TYPE_QWORD, p.movement)
+        writeNumber(data + 16, gg.TYPE_QWORD, p.pawn)
+        writeNumber(data + 24, gg.TYPE_QWORD, p.root)
+        writeNumber(data + 32, gg.TYPE_DWORD, u32(p.movement + 12))
+        writeNumber(data + 36, gg.TYPE_DWORD, 1)
+        writeNumber(data + 40, gg.TYPE_DWORD, seq)
+        writeNumber(data + 44, gg.TYPE_DWORD, 4294967294)
+        writeNumber(data + 48, gg.TYPE_DOUBLE, targetZ)
+        writeNumber(data + 88, gg.TYPE_QWORD, p.movementItem)
+        writeNumber(data + 96, gg.TYPE_DWORD, p.movementSerial)
+        writeNumber(data + 104, gg.TYPE_QWORD, p.controller)
+        writeNumber(data + 112, gg.TYPE_DOUBLE, baseZ)
+        writeHex(data + 120, AIR_OWNER)
+        for _, site in ipairs(AIR_SITES) do
+          writeHex(base + site[1], site[3])
+        end
+      else
+        didWrite = true
+        writeNumber(data + 48, gg.TYPE_DOUBLE, targetZ)
+        writeNumber(data + 40, gg.TYPE_DWORD, seq)
+      end
+    end)
+    if not airWait(base, seq, 200) then fail("移動処理の応答がありません") end
+    if u32(data + 56) ~= 0 then fail("ゲーム側の高度維持が成立しません") end
+    local z = readNumber(p.root + 0x230, gg.TYPE_DOUBLE)
+    local mode = readNumber(p.movement + 0x261, gg.TYPE_BYTE) % 256
+    if mode ~= 1 or math.abs(z - targetZ) > 10 then
+      fail("高度またはWalking判定の確認に失敗しました")
+    end
+  end)
+  if not ok then
+    if didWrite then pcall(airForceOff, base) end
+    fail(tostring(problem))
+  end
+  return targetZ
+end
+
+local function airDisable(base)
+  local state = airState(base)
+  if state ~= "active" then return "OFF" end
+  if not airOwned(base) then
+    fail("GODtatu側の上下移動をOFFにしてください")
+  end
+  local data = base + AIR_DATA_OFFSET
+  local seq = airNextSeq(base)
+  airPaused(function()
+    if airState(base) ~= "active" then fail("浮遊状態が変化しました") end
+    writeNumber(data + 40, gg.TYPE_DWORD, seq)
+    writeNumber(data + 36, gg.TYPE_DWORD, 2)
+  end)
+  local acknowledged = airWait(base, seq, 100)
+  airForceOff(base)
+  if not acknowledged then return "OFF（着地応答は未確認）" end
+  return "OFF"
+end
+
+local function changeAir()
+  local base = findBase()
+  local state = airState(base)
+  if state ~= "fresh" and not airOwned(base) then
+    fail("GODtatu側の上下移動をOFFにしてゲームを再起動してください")
+  end
+  local current = 10
+  if state == "active" then
+    local data = base + AIR_DATA_OFFSET
+    current = (readNumber(data + 48, gg.TYPE_DOUBLE) -
+               readNumber(data + 112, gg.TYPE_DOUBLE)) / 100
+  end
+  local input = gg.prompt({"空中浮遊の高度（m、0でOFF）"},
+                          {string.format("%.6g", current)}, {"number"})
+  if not input then return end
+  local metres = tonumber(input[1])
+  if not metres or metres ~= metres or metres < 0 or metres > 1000 then
+    gg.toast("高度は0～1000mで指定してください")
+    return
+  end
+  if metres == 0 then
+    gg.toast("空中浮遊: " .. airDisable(base))
+  else
+    airEnable(base, metres)
+    gg.toast("空中浮遊: " .. metres .. "m")
+  end
+end
+
+local function multiState(base)
+  return partDamage.multiState(base)
+end
+
+local function multiToggle()
+  return partDamage.multiToggle()
+end
+
+
+local motion = {factor = {attack = 1, reload = 1}, installed = false, lastError = nil}
+local motionEngine = (function()
+  local SITE, ORIGINAL, CAVE = 0xC2CBD74, 0xB940CA69, 0x89C0A00
+  local DESC, CAVE_SIZE = 0x580, 0x600
+  local MAGIC = '50584f4a5f4354585f524154455f3033' -- PXOJ_CTX_RATE_03
+  local TASK_CLASSES = {0x14585058,0x14570A48,0x145709E8,0x14570A78,0x14570A90,0x14570AD0}
+  local CODE = 'ff830cd1e00700a9e20f01a9e41702a9e61f03a9e82704a9ea2f05a9ec3706a9ee3f07a9f04708a9f24f09a9f4570aa9f65f0ba9f8670ca9fa6f0da9fc770ea9fe7b00f909423bd5e97f00f909443bd5e98300f929443bd5e98700f9e08708ade28f09ade4970aade69f0bade8a70cadeaaf0dadecb70eadeebf0fadf0c710adf2cf11adf4d712adf6df13adf8e714adfaef15adfcf716adfeff17ad3cfbff109ccb42f91c0e00b4892740b9c90d0034895740b929050011895700b9f40313aa953e40f9150d00b4964240f9d60c00b4e00316aa01008052903f40f900023fd6200c00b4c95240f9e90b00b43f0100ebc00000540aec41f94a0000b50af043f93f010aeb010b0054893340b929050011893300b917008052b62640f9b85240b9b60100b41f0302716801005458010034e00316aa750000941f00176b1780971aff0a0071c0030054d622009118070051f7ffff17806240f981ca40b9200100b43f001071e800005442008052770000941f00176b1780971aff0a007100020054a0320291610000941f00176b1780971a77010035a0b201915c0000941f040071c00000549a000094a0000034895b40b929050011895b00b937008052974b00b95704003489c300912a5977b84a0500112a5937b889930091215977bc805e40bd804f00bd805300bdff06007161000054805f00bd806300bd02102e1e2020221e200300540820201e8d020054660200540008211e0950a8522201271e0020221ec8010054805e00bd805300bdff06007141000054806300bd894340b929050011894300b908000014893f40b929050011893f00b904000014894740b929050011894700b9e08748ade28f49ade4974aade69f4bade8a74cadeaaf4dadecb74eadeebf4fadf0c750adf2cf51adf4d752adf6df53adf8e754adfaef55adfcf756adfeff57ade98340f909441bd5e98740f929441bd5e97f40f909421bd5fe7b40f9e00740a9e20f41a9e41742a9e61f43a9e82744a9ea2f45a9ec3746a9ee3f47a9f04748a9f24f49a9f4574aa9f65f4ba9f8674ca9fa6f4da9fc774ea9ff830c9169ca40b91d2ce414030040b9843b40f9657c1053633c001284200191845865f8040100b48044238b03004079617c06536200001242040011000800910300001400008052c0035fd603008052040080520500805261030034210400515f080071600000540600403902000014060040790000028b46020034df04017183000054df68017148000054c6800011df84017163000054dfe80171a9000054dfc0007103010054dfe40071c80000546314030b6300060b84040011e7ffff170100805269070010a8018052261d40297f00066b8000477ac1000054260940b9df00056bc580851abf080071e00000542931009108050071a1feff540300805204008052a1faff35e003052ac0035fd6aa4e40f9aba240b98a0400b47f010471480400542b0400344c8540f86b050051acffffb48c0940f96cffffb48d030291ce008052af8540f86f0200b4ef0140f92f0200b49f010feb40020054f03940b91f82017188010054913940b93f820171280100541f02116be8000054911940f9b10000b4315a70f8efc100913f020feb80000054ce05007161fdff54e2ffff1720008052c0035fd600008052c0035fd638c5b8ea06000000010000004df05b0805000000010000006bf64172080000000100000097e04c110600000002000000757af59809000000020000001c4a693f0a00000002000000da316e9b0d00000002000000c773a6b70a00000002000000bed84000040000000100000066bc390004000000010000007f8d9af5060000000100000000ac01000300000001000000bbe65d080500000001000000'
+  local GUARDS = {
+    {0xC2CBCF4, '795600f9e00314aa685e00bd'},
+    {0xC2CBD64, '774200f9560000b4c81e0035765200f9'},
+    {0xC2CBD78, '6a6240f97fea0039abcdfcd0'},
+    {0xC0F4FB8, 'ff8302d1fd7b07a9f65708a9f44f09a9fdc30191'},
+    {0xC0F4FA0, '08ec41f909f043f91f0100f12001889afd7bc1a8'},
+    {0xEB6F6F4, 'a9a902f0140040b9f30301aa2a654339a8a902f008010491ca0b003689fe4dd3293d7d920801098b893e7fd3082540f91401098be10314aa28244078c80b0037'},
+    {0xCD3123C, 'e89740bd'},
+    {0xCD313A4, 'e09740bd'},
+    {0xCD13C14, '0008211e'},
+    {0xBB787A8, '2009201e'},
+    {0xFEF8850, '014c40f902a040b9'},
+    {0x111F8148, 'a80a40f9093880b90a3940b93f010a6b2c040054081940f9087969f809c000911f0109eb81030054'},
+    {0xE78DE10, 'f3b602f0881640f9739246f9a8831ff8600240f9'},
+    {0xE7CE8BC, '53b40290881640f9733246f9a8831ff8600240f9'},
+    {0xEA52E00, '33a00290881640f9730246f9a8831ff8600240f9'},
+    {0xEA52F90, '33a00290881640f9735246f9a8831ff8600240f9'},
+    {0xEA53058, '13a002f0881640f9736246f9a8831ff8600240f9'},
+    {0xEA531E8, '13a002f0881640f9738a46f9a8831ff8600240f9'},
+  }
+  local UINT = 4294967296
+  local base, page, bound, installed
+  local function num(n) return n % UINT end
+  local function signed(n) n=num(n);return n>=2147483648 and n-UINT or n end
+  local function qword(a)
+    local v=readValues({{address=a,flags=gg.TYPE_DWORD},{address=a+4,flags=gg.TYPE_DWORD}})
+    return num(tonumber(v[1].value))+num(tonumber(v[2].value))*UINT
+  end
+  local function item(a,v,f) return {address=a,flags=f or gg.TYPE_DWORD,value=tostring(v)} end
+  local function dw(a,v) return item(a,signed(v)) end
+  local function target()
+    local t=gg.getTargetInfo()
+    if type(t)~='table' or t.packageName~=GAME or t.x64==false or not t.pid then
+      fail('GGでMHOutlandersの64bitプロセスを選択してください')
+    end
+    if bound and bound~=t.pid then fail('ゲームのプロセスが変わりました。Pxojを実行し直してください') end
+    bound=t.pid
+  end
+  local function write(q) target();checkedWrite(q) end
+  local function branch(from,to)
+    local d=to-from
+    if d%4~=0 or d < -134217728 or d>=134217728 then fail('内部エラー: 分岐範囲外') end
+    return 0x14000000+(d/4)%67108864
+  end
+  local PATCH=branch(SITE,CAVE)
+  local function wordHex(w)
+    local s={};for i=1,4 do s[i]=string.format('%02x',w%256);w=math.floor(w/256) end
+    return table.concat(s)
+  end
+  local function pointerHex(p) return wordHex(p%UINT)..wordHex(math.floor(p/UINT)) end
+  local function codeImage()
+    return CODE..string.rep('00',DESC-#CODE/2)..MAGIC..pointerHex(page)..pointerHex(base)..string.rep('00',CAVE_SIZE-DESC-32)
+  end
+  local function writeHex32(a,s)
+    local q={}
+    for i=1,#s,8 do
+      local a0,b,c,d=s:sub(i,i+7):match('(..)(..)(..)(..)')
+      q[#q+1]=dw(a+(i-1)/2,tonumber(a0,16)+tonumber(b,16)*256+tonumber(c,16)*65536+tonumber(d,16)*16777216)
+    end
+    write(q)
+    if readHex(a,#s/2)~=s then fail('書き込み後の確認に失敗しました') end
+  end
+  local function guards()
+    target()
+    if not base then base=findBase() end
+    if readHex(base+0x318,20)~=BUILD_ID then fail('libUnreal.soのBuildIDが一致しません') end
+    for _,g in ipairs(GUARDS) do
+      if readHex(base+g[1],#g[2]/2)~=g[2] then
+        fail(string.format('速度処理に旧版または別の変更が残っています (+0x%X)。ゲームを再起動してこのPxojだけを実行してください',g[1]))
+      end
+    end
+  end
+  local function adopt()
+    local w=u32(base+SITE)
+    if w~=ORIGINAL and w~=PATCH then fail('速度処理の命令が不一致です。上書きしません') end
+    local cave=readHex(base+CAVE,CAVE_SIZE)
+    if cave==string.rep('00',CAVE_SIZE) then
+      if w~=ORIGINAL then fail('速度用コードが欠落しています') end
+      page=nil;installed=false;return
+    end
+    if cave:sub(DESC*2+1,DESC*2+32)~=MAGIC then fail('速度用領域が使用中です。上書きしません') end
+    page=qword(base+CAVE+DESC+16)
+    if page<0x10000 or page>=0x1000000000000 or page%4096~=0 then fail('速度用データの参照が不正です') end
+    if cave~=codeImage() or readHex(page,16)~=MAGIC or qword(page+0x10)~=base or
+       qword(page+0x18)~=base+SITE or u32(page+0x20)~=ORIGINAL or
+       qword(page+0x70)~=base+0x140A6100 or qword(page+0x78)~=base+0xC0F4FB8 then
+      fail('速度用コードまたはデータが不一致です。ゲームを再起動してください')
+    end
+    for i,offset in ipairs(TASK_CLASSES) do
+      if qword(page+0x80+(i-1)*8)~=base+offset then fail('攻撃用クラス参照が不一致です') end
+    end
+    installed=w==PATCH
+  end
+  local function rates()
+    if not installed or u32(page+0x24)==0 then return 1,1 end
+    local a=readNumber(page+0x28,gg.TYPE_FLOAT)
+    local r=readNumber(page+0x2c,gg.TYPE_FLOAT)
+    if a~=a or r~=r or a<1 or a>15 or r<1 or r>15 then fail('保存された倍率が不正です') end
+    return a,r
+  end
+  local function sync()
+    guards();adopt()
+    local a,r=rates()
+    motion.factor.attack=a;motion.factor.reload=r;motion.installed=installed
+    return a,r
+  end
+  local function allocate()
+    if page then return end
+    local p=gg.allocatePage(gg.PROT_READ+gg.PROT_WRITE)
+    if type(p)~='number' or p<0x10000 or p>=0x1000000000000 or p%4096~=0 then
+      fail('速度用データを確保できません。変更は適用していません')
+    end
+    page=p
+    local image=MAGIC..pointerHex(base)..pointerHex(base+SITE)..wordHex(ORIGINAL)..string.rep('00',0xb0-0x24)
+    writeHex32(page,image)
+    write({item(page+0x28,1,gg.TYPE_FLOAT),item(page+0x2c,1,gg.TYPE_FLOAT)})
+    writeHex32(page+0x70,pointerHex(base+0x140A6100)..pointerHex(base+0xC0F4FB8))
+    local classes={};for i,offset in ipairs(TASK_CLASSES) do classes[i]=pointerHex(base+offset) end
+    writeHex32(page+0x80,table.concat(classes))
+    writeHex32(base+CAVE,codeImage())
+  end
+  local function apply(a,r)
+    if a~=a or r~=r or a<1 or a>15 or r<1 or r>15 then fail('倍率は1～15です') end
+    local oldA,oldR=sync()
+    if a==1 and r==1 and not installed then return end
+    local oldWord=u32(base+SITE)
+    local oldGate=page and u32(page+0x24) or 0
+    local wasFresh=not page
+    local published=false
+    local ok,err=pcall(function()
+      if a~=1 or r~=1 then allocate() end
+      write({dw(page+0x24,0)})
+      if u32(page+0x24)~=0 then fail('速度処理を無効化できません') end
+      write({item(page+0x28,a,gg.TYPE_FLOAT),item(page+0x2c,r,gg.TYPE_FLOAT)})
+      if readNumber(page+0x28,gg.TYPE_FLOAT)~=a or readNumber(page+0x2c,gg.TYPE_FLOAT)~=r then fail('倍率の読み戻しが一致しません') end
+      local want=(a==1 and r==1) and ORIGINAL or PATCH
+      if want==PATCH then published=true end
+      write({dw(base+SITE,want)})
+      if u32(base+SITE)~=want then fail('速度処理の切替を確認できません') end
+      if want==PATCH then
+        write({dw(page+0x24,1)})
+        if u32(page+0x24)~=1 then fail('速度処理の有効化を確認できません') end
+      end
+    end)
+    if not ok then
+      local restored,why=pcall(function()
+        if page then write({dw(page+0x24,0)}) end
+        local current=u32(base+SITE)
+        if current~=ORIGINAL and current~=PATCH then fail('復元対象が不一致') end
+        write({dw(base+SITE,oldWord)})
+        if page then
+          write({item(page+0x28,oldA,gg.TYPE_FLOAT),item(page+0x2c,oldR,gg.TYPE_FLOAT),dw(page+0x24,oldGate)})
+          if readNumber(page+0x28,gg.TYPE_FLOAT)~=oldA or readNumber(page+0x2c,gg.TYPE_FLOAT)~=oldR or u32(page+0x24)~=oldGate then fail('復元設定の照合に失敗') end
+        end
+        if u32(base+SITE)~=oldWord then fail('復元命令の照合に失敗') end
+        if wasFresh and not published then
+          writeHex32(base+CAVE,string.rep('00',CAVE_SIZE))
+          page=nil
+        end
+      end)
+      motion.factor.attack=oldA;motion.factor.reload=oldR;motion.installed=oldWord==PATCH
+      if not restored then fail(tostring(err)..'\n復元も確認できません。ゲームを再起動してください。\n'..tostring(why)) end
+      fail(tostring(err)..'\n変更前の設定に戻しました')
+    end
+    sync()
+  end
+  return {sync=sync,apply=apply}
+end)()
+
+local function motionRefresh()
+  local ok,err=pcall(motionEngine.sync)
+  motion.lastError=not ok and tostring(err) or nil
+end
+
+local function setMotion(category)
+  motionEngine.sync()
+  local value=motion.factor[category]
+  if category=='attack' then
+    local options={'OFF（1倍）'}
+    for speed=2,15 do options[#options+1]=multiplierText(speed) end
+    local chosen=gg.choice(options,value,'攻撃速度')
+    if not chosen then return end
+    value=chosen
+  else
+    value=value==1 and 10 or 1
+  end
+  local a=category=='attack' and value or motion.factor.attack
+  local r=category=='reload' and value or motion.factor.reload
+  local ok,err=pcall(motionEngine.apply,a,r)
+  if not ok then motion.lastError=tostring(err);fail(err) end
+  motion.lastError=nil
+  gg.toast((category=='attack' and '攻撃速度: ' or 'リロード速度: ')..(value==1 and 'OFF' or multiplierText(value)))
+end
+
+local carve = {factor = {speed = 1, reserved = 1}, installed = false, lastError = nil}
+local carveEngine = (function()
+  local SITE, ORIGINAL, CAVE = 0xC2CBD88, 0xF846C288, 0x86D8C30
+  local DESC, CAVE_SIZE = 0x380, 0x3D0
+  local MAGIC = '50584f4a5f43415256455f3030303031'
+  local CODE = 'ff830cd1e00700a9e20f01a9e41702a9e61f03a9e82704a9ea2f05a9ec3706a9ee3f07a9f04708a9f24f09a9f4570aa9f65f0ba9f8670ca9fa6f0da9fc770ea9fe7b00f909423bd5e97f00f909443bd5e98300f929443bd5e98700f9e08708ade28f09ade4970aade69f0bade8a70cadeaaf0dadecb70eadeebf0fadf0c710adf2cf11adf4d712adf6df13adf8e714adfaef15adfcf716adfeff17ad3cfbff109ccb41f91c0700b4892740b9c9060034f40313aa966240f9760600b497ca40b9ff0a007103060054ff020171c8050054d50a0010a902403969050034e00316aae103172a410100340924407821040051aa1640383f010a6b810000544affff35a1feff35050000146afeff34aa164038eaffff35f0ffff17964240f9560300b4e00316aa01008052903f40f900023fd6a00200b4c95240f9690200b43f0100ebc00000540aec41f94a0000b50af043f93f010aeb81010054805e40bd0820201e2d010054060100540190241e0008211e0950a8522101271e0020211e48000054805e00bde08748ade28f49ade4974aade69f4bade8a74cadeaaf4dadecb74eadeebf4fadf0c750adf2cf51adf4d752adf6df53adf8e754adfaef55adfcf756adfeff57ade98340f909441bd5e98740f929441bd5e97f40f909421bd5fe7b40f9e00740a9e20f41a9e41742a9e61f43a9e82744a9ea2f45a9ec3746a9ee3f47a9f04748a9f24f49a9f4574aa9f65f4ba9f8674ca9fa6f4da9fc774ea9ff830c9188c246f8cecbef144765526f755f535f517569636b004765526f755f53004765526f755f4e6f726d616c004765526f755f4c6f6f705f53656c656374004765526f755f4c6f6f705f517569636b004765526f755f4c6f6f70004765526f755f4500000000'
+  local GUARDS = {
+    {0xC2CBCF4, '795600f9e00314aa685e00bd'},
+    {0xC2CBD64, '774200f9560000b4c81e0035765200f9'},
+    {0xC2CBD78, '6a6240f97fea0039abcdfcd06bb90691'},
+    {0xC2CBD8C, '3f01007169018a9a6a008052abedfcb06b910191'},
+    {0xC0F4FB8, 'ff8302d1fd7b07a9f65708a9f44f09a9fdc30191'},
+    {0xC0F4FA0, '08ec41f909f043f91f0100f12001889afd7bc1a8'},
+  }
+  local UINT = 4294967296
+  local base, page, bound, installed
+  local function num(n) return n % UINT end
+  local function signed(n) n=num(n);return n>=2147483648 and n-UINT or n end
+  local function qword(a)
+    local v=readValues({{address=a,flags=gg.TYPE_DWORD},{address=a+4,flags=gg.TYPE_DWORD}})
+    return num(tonumber(v[1].value))+num(tonumber(v[2].value))*UINT
+  end
+  local function item(a,v,f) return {address=a,flags=f or gg.TYPE_DWORD,value=tostring(v)} end
+  local function dw(a,v) return item(a,signed(v)) end
+  local function target()
+    local t=gg.getTargetInfo()
+    if type(t)~='table' or t.packageName~=GAME or t.x64==false or not t.pid then
+      fail('GGでMHOutlandersの64bitプロセスを選択してください')
+    end
+    if bound and bound~=t.pid then fail('ゲームのプロセスが変わりました。Pxojを実行し直してください') end
+    bound=t.pid
+  end
+  local function write(q) target();checkedWrite(q) end
+  local function branch(from,to)
+    local d=to-from
+    if d%4~=0 or d < -134217728 or d>=134217728 then fail('内部エラー: 分岐範囲外') end
+    return 0x14000000+(d/4)%67108864
+  end
+  local PATCH=branch(SITE,CAVE)
+  local function wordHex(w)
+    local s={};for i=1,4 do s[i]=string.format('%02x',w%256);w=math.floor(w/256) end
+    return table.concat(s)
+  end
+  local function pointerHex(p) return wordHex(p%UINT)..wordHex(math.floor(p/UINT)) end
+  local function codeImage()
+    return CODE..string.rep('00',DESC-#CODE/2)..MAGIC..pointerHex(page)..pointerHex(base)..string.rep('00',CAVE_SIZE-DESC-32)
+  end
+  local function writeHex32(a,s)
+    local q={}
+    for i=1,#s,8 do
+      local a0,b,c,d=s:sub(i,i+7):match('(..)(..)(..)(..)')
+      q[#q+1]=dw(a+(i-1)/2,tonumber(a0,16)+tonumber(b,16)*256+tonumber(c,16)*65536+tonumber(d,16)*16777216)
+    end
+    write(q)
+    if readHex(a,#s/2)~=s then fail('書き込み後の確認に失敗しました') end
+  end
+  local function guards()
+    target()
+    if not base then base=findBase() end
+    if readHex(base+0x318,20)~=BUILD_ID then fail('libUnreal.soのBuildIDが一致しません') end
+    for _,g in ipairs(GUARDS) do
+      if readHex(base+g[1],#g[2]/2)~=g[2] then
+        fail(string.format('剥ぎ取り速度処理に旧版または別の変更が残っています (+0x%X)。ゲームを再起動してこのPxojだけを実行してください',g[1]))
+      end
+    end
+  end
+  local function adopt()
+    local w=u32(base+SITE)
+    if w~=ORIGINAL and w~=PATCH then fail('剥ぎ取り速度処理の命令が不一致です。上書きしません') end
+    local cave=readHex(base+CAVE,CAVE_SIZE)
+    if cave==string.rep('00',CAVE_SIZE) then
+      if w~=ORIGINAL then fail('剥ぎ取り速度用コードが欠落しています') end
+      page=nil;installed=false;return
+    end
+    if cave:sub(DESC*2+1,DESC*2+32)~=MAGIC then fail('剥ぎ取り速度用領域が使用中です。上書きしません') end
+    page=qword(base+CAVE+DESC+16)
+    if page<0x10000 or page>=0x1000000000000 or page%4096~=0 then fail('剥ぎ取り速度用データの参照が不正です') end
+    if cave~=codeImage() or readHex(page,16)~=MAGIC or qword(page+0x10)~=base or
+       qword(page+0x18)~=base+SITE or u32(page+0x20)~=ORIGINAL or
+       qword(page+0x78)~=base+0xC0F4FB8 then
+      fail('剥ぎ取り速度用コードまたはデータが不一致です。ゲームを再起動してください')
+    end
+    installed=w==PATCH
+  end
+  local function rates()
+    if not installed or u32(page+0x24)==0 then return 1,1 end
+    local a=readNumber(page+0x28,gg.TYPE_FLOAT)
+    local r=readNumber(page+0x2c,gg.TYPE_FLOAT)
+    if (a~=1 and a~=10) or r~=1 then fail('保存された倍率が不正です') end
+    return a,r
+  end
+  local function sync()
+    guards();adopt()
+    local a,r=rates()
+    carve.factor.speed=a;carve.factor.reserved=r;carve.installed=installed
+    return a,r
+  end
+  local function allocate()
+    if page then return end
+    local p=gg.allocatePage(gg.PROT_READ+gg.PROT_WRITE)
+    if type(p)~='number' or p<0x10000 or p>=0x1000000000000 or p%4096~=0 then
+      fail('剥ぎ取り速度用データを確保できません。変更は適用していません')
+    end
+    page=p
+    local image=MAGIC..pointerHex(base)..pointerHex(base+SITE)..wordHex(ORIGINAL)..string.rep('00',0xb0-0x24)
+    writeHex32(page,image)
+    write({item(page+0x28,1,gg.TYPE_FLOAT),item(page+0x2c,1,gg.TYPE_FLOAT)})
+    writeHex32(page+0x78,pointerHex(base+0xC0F4FB8))
+    writeHex32(base+CAVE,codeImage())
+  end
+  local function apply(a,r)
+    if (a~=1 and a~=10) or r~=1 then fail('倍率が不正です') end
+    local oldA,oldR=sync()
+    if a==1 and r==1 and not installed then return end
+    local oldWord=u32(base+SITE)
+    local oldGate=page and u32(page+0x24) or 0
+    local wasFresh=not page
+    local published=false
+    local ok,err=pcall(function()
+      if a~=1 or r~=1 then allocate() end
+      write({dw(page+0x24,0)})
+      if u32(page+0x24)~=0 then fail('剥ぎ取り速度処理を無効化できません') end
+      write({item(page+0x28,a,gg.TYPE_FLOAT),item(page+0x2c,r,gg.TYPE_FLOAT)})
+      if readNumber(page+0x28,gg.TYPE_FLOAT)~=a or readNumber(page+0x2c,gg.TYPE_FLOAT)~=r then fail('倍率の読み戻しが一致しません') end
+      local want=(a==1 and r==1) and ORIGINAL or PATCH
+      if want==PATCH then published=true end
+      write({dw(base+SITE,want)})
+      if u32(base+SITE)~=want then fail('剥ぎ取り速度処理の切替を確認できません') end
+      if want==PATCH then
+        write({dw(page+0x24,1)})
+        if u32(page+0x24)~=1 then fail('剥ぎ取り速度処理の有効化を確認できません') end
+      end
+    end)
+    if not ok then
+      local restored,why=pcall(function()
+        if page then write({dw(page+0x24,0)}) end
+        local current=u32(base+SITE)
+        if current~=ORIGINAL and current~=PATCH then fail('復元対象が不一致') end
+        write({dw(base+SITE,oldWord)})
+        if page then
+          write({item(page+0x28,oldA,gg.TYPE_FLOAT),item(page+0x2c,oldR,gg.TYPE_FLOAT),dw(page+0x24,oldGate)})
+          if readNumber(page+0x28,gg.TYPE_FLOAT)~=oldA or readNumber(page+0x2c,gg.TYPE_FLOAT)~=oldR or u32(page+0x24)~=oldGate then fail('復元設定の照合に失敗') end
+        end
+        if u32(base+SITE)~=oldWord then fail('復元命令の照合に失敗') end
+        if wasFresh and not published then
+          writeHex32(base+CAVE,string.rep('00',CAVE_SIZE))
+          page=nil
+        end
+      end)
+      carve.factor.speed=oldA;carve.factor.reserved=oldR;carve.installed=oldWord==PATCH
+      if not restored then fail(tostring(err)..'\n復元も確認できません。ゲームを再起動してください。\n'..tostring(why)) end
+      fail(tostring(err)..'\n変更前の設定に戻しました')
+    end
+    sync()
+  end
+  return {sync=sync,apply=apply}
+end)()
+
+local function carveRefresh()
+  local ok,err=pcall(carveEngine.sync)
+  carve.lastError=not ok and tostring(err) or nil
+end
+
+local function toggleCarve()
+  carveEngine.sync()
+  local value=carve.factor.speed==1 and 10 or 1
+  carveEngine.apply(value,1)
+  gg.toast('剥ぎ取り速度: '..(value==1 and 'OFF' or '10倍'))
+end
+
+local partsNative = (function()
+  local IMAGE = {hex='ff430cd1e00700a9e20f01a9e41702a9e61f03a9e82704a9ea2f05a9ec3706a9ee3f07a9f24f08a9f45709a9f65f0aa9f8670ba9fa6f0ca9fc770da9fe7300f910423bd5f07700f910443bd5f07b00f930443bd5f07f00f9e00708ade20f09ade4170aade61f0bade8270cadea2f0dadec370eadee3f0fadf04710adf24f11adf45712adf65f13adf86714adfa6f15adfc7716adfe7f17ad410a005859000094e00748ade20f49ade4174aade61f4bade8274cadea2f4dadec374eadee3f4fadf04750adf24f51adf45752adf65f53adf86754adfa6f55adfc7756adfe7f57adf07f40f930441bd5f07b40f910441bd5f07740f910421bd5fe7340f9f24f48a9f45749a9f65f4aa9f8674ba9fa6f4ca9fc774da9e00740a9e20f41a9e41742a9e61f43a9e82744a9ea2f45a9ec3746a9ee3f47a9ff430c919005005800021fd6000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ff8301d1fe0b00f9fa6702a9f85f03a9f65704a9f44f05a9370840b957050034281040b9f30301aae804003528008052ff160071681200b9a1000054e00313aac8000094200080521b000014680240f909e390528985a272146969f8740100b4f50300aaff0600716101005409528752e00314aa89e4a1720801098b00013fd6000200b41e000014ff060071210100540c0000148950825260620091898ca1720801098b00013fd69f0200eba001005400008012600e00b9bf3b03d57f0a00b97f1200b9f44f45a9fe0b40f9f65744a9f85f43a9fa6742a9ff830191c0035fd6680240f909528752e00314aa89e4a1720801098b00013fd6c00f00b4680240f989ca9752f60300aac96aa1720801098b00013fd61f0015eb41fdff54680240f989e49952e00316aa29dfa1720801098b00013fd6e00c00b4680240f916d99752f50300aa7686a1720801168b00013fd61f0014ebe1faff54680240f998508252ff060071988ca172a10b0054971e9b5260620091e10314aab77ba1720801178b00013fd6680240f960820091e10315aa0801178b00013fd6e00313aa71000094680240f9606200910801188b00013fd6680240f989fc8052f40300aa49a5a1720801098b00013fd6e80300aa20008012e80f00f914f7ffb4e8f6ffb4680240f9093b9852e1630091e9a7a17262c20091e00314aa0801098b00013fd6683a40b9c807f837693e40b93f01086b6b0700543f01487128070054e8090034680243f8c80600b49a428e52f9031faaf8031f2a7a26a272680243f8157979f8150400b4680240f9e00315aa08011a8b00013fd61f1c007241030054680240f9e00315aa0801168b00013fd61f0014eb81020054680240f9e0230091e10315aa0801178b00013fd6681a40f9e90740f91f0700710b010054ea03182aeb0308aa6c8540f89f0109ebc00000544a0500f181ffff540a07001109d938f8f8030a2a683a80b9390700913f0308eb6bfbff5423000014ff06007160efff54060000140801188b6082009100013fd61f0015ebe00000542000801270ffff17e00313aa19000094400080126cffff17ff120071a0010054ff0e0071c0000054ff0a007181010054e00313aa1c00009463ffff17e1630091e2230091e00313aa4e0000945effff17e00313aa560100945bffff170001801259ffff17f8031f2a783a00b93affff17fe4fbfa9f30300aad0010094601a40f9c00000b4680240f909f787520975a1720801098b00013fd67f7e03a9fe4fc1a8c0035fd6fe57bea9f44f01a9f30300aac2010094e00313aae6010094a00100b4680240f9093d9152f40300aa499ea1720801098b00013fd6800000b4087040f91f0114eba0000054340080521f000014f40080121d000014690240f98aea975268020191aab3a17230010a8b00023fd6754a40b95502f837684e40b9540080121f01156beb0100541f014471a8010054d5fdff34680244f8480100b4740244f8e00314aae901009480010034b50600f194420091a0fcff54faffff1754008012e00313aa95010094e003142af44f41a9fe57c2a8c0035fd694008012f9ffff17fe6fbba9f85f02a9f70300aa280080d2ea0e45f8e9c202918800c0f2fa6701a95f0109ebf65703a9f44f04a9e87e03a9ff5200b9ff7e04a9ff7e02a9610d0054085840b9f30300aa1f010871e80c00546a5e40b9800080125f010871810c0054680c00342905088b29e15f78090c00351f090071c30b0054f80313aa090f46f8088312913f0108eb210b0054696a40b93f010871c80a00546a6e40b95f010871610a0054f40302aaf50301aa890000340805098b08e15f78a8090035e00313aa84010094a00100b4680240f99ad79052f90300aa5a9ea17208011a8b08b10c9100013fd6a00000b4087040f9f60300aa1f0119eb60000054200080523c000014680240f99b778c52e00316aabb89a172e10317aa08011b8b0851149100013fd6686a40b91f0000f1f70300aaf9079f1a48020034f70000b4e0620091e10318aaa201009460000034390080520c000014680240f989c38e52e00316aaa989a172e10318aa220080520801098b00013fd6f70300aaf9031f2a17fcffb4e06200917a01009420030034e82240b9080508511ffd0731a3020054e9031faa68022491ea0e40f96b06098b4a796978290500916a011279ea2280b93f010aeb2bffff54683a00f909408052e0a20091e82240b968260f296501009480000034e83240b91f0900710a01005480008012f44f44a9f65743a9f85f42a9fa6741a9fe6fc5a8c0035fd6686a40b9a8000034e0620091e10318aa6d01009400f7ff343f0300710802805208119f1a688200b9e93241396900003408011f32688200b9680240f9e1620091e00316aa08011b8b00013fd61f1c007280000054688240b908011e32688200b9680240f9982d8d52e1a20091589ea172e00316aa0801188b00013fd61f1c007280000054688240b908011d32688200b9b60200f9970200f9688240b9c8f20f3708051e121f110071e8179f1a0801190a1f05007101f2ff54680240f9e00316aa08011a8b00013fd6680240f9e00316aae10317aa609a00bd0803088b0891389100013fd6619a40bd609e00bd89829852680240f92928a272e00316aa2040201ee10317aa0801098b00013fd660a200bde03a40bd609200bde04a40bd609600bde83e40b9688a00b9e8ee40b9688e00b9e05640bd0820201e8d000054688240b908011b32688200b9e00313aae10316aae20317aa39010094609240bd608600b90800261e097900120810b0123f01086b2c020054629640bd4900261e297900123f01086b8c010054649a40bd8800261e097900120810b0123f01086bcc000054619e40bd2900261e297900123f01086b6d000054a00080128cffff1763a240bd0910b012a00080126800261e087900121f01096bacf0ff540820201e64f0ff544820201e24f0ff548820201ee9efff542820201ea4efff546820201e64efff542820201e610000546820201ee0eeff54688a40b9a8eeff37688e40b91f01007100449f1a71ffff17ff0302d1e1e30091e2c30091fe6704a9f85f05a9f65706a9f44f07a9f30300aaff7f03a9ecfeff972002f837688240b9c0008012091100123f51007181010054f41f40f9540100b4f51b40f9150100b4698640b93f11007188000054480128363f11007101010054a0008012f44f47a9f65746a9f85f45a9fe6744a9ff030291c0035fd6609240bd61ae40bd0020211ee1feff54688a40b969aa40b91f01096b61feff5461a640bd0910b012a00080122800261e087900121f01096b8cfdff542020201e49fdff5499508252e00313aa998ca17274000094f70300aae00313aa080442f80801198b00013fd6f60300aac0008012d7fbffb4b6fbffb4680240f909d99752e00316aa6986a1720801098b00013fd6f80300aae00313aa088441f80801198b00013fd61f0300eb60000054c0008012ceffff17680240f909408852e263009129b1a172e3030091e00317aa0801098b21008052e4031f2affff01a9ff1700f9ff7f00a9ff0b00f900013fd608c081527f6a2838080500911f613af1a1ffff54688640b9a019005c09c181520a02f092a000801268023839e8630091018540fc2b00669e6bf940927f010aebecf5ff5422c0601e4020601e8cf5ff54616a29fc292100913f8138f1a1feff54680240f909bf8c5260a640bd499ea172619240bd629a40bd0801098b62023891e00314aae10315aa761207f900013fd6200080527f1207f999ffff17fe0f1df8f44f02a9f30300aa002040f9f65701a9800300b4684a40b914f787521475a172a802f837694e40b93f01086b4b0200543f01447108020054e8010034f5031faaf6031faa692240f9206975f8a00000b4680240f90801148b00013fd6684a40b9d6060091b5420091dfc228ebcbfeff54602240f9680240f90801148b00013fd67f7e04a9f44f42a9f65741a9fe0743f8c0035fd6fe57bea9f44f01a9f40300aa95508252088442f8958ca1720801158b00013fd6f30300aae00314aa088441f80801158b00013fd6f50300aae0031faa930200b4750200b4880240f989428e52e00313aa6926a2720801098b00013fd61f1c007260000054e0031faa09000014880240f909d99752e00313aa6986a1720801098b00013fd61f0015eb60029f9af44f41a9fe57c2a8c0035fd6090840b96902f8370a0c40b9e80300aae0031f2a5f01096beb0100545f016071a8010054a9010034080140f9e0031f2a280100b43f054071e80000540805098b08e15f781f010071e0179f1ac0035fd6e0031f2ac0035fd620008052c0035fd6fe0f1ef8f44f01a9f30301aaf40300aae4ffff97a0020034e00313aae1ffff9740020034880a40b9690a40b91f01096ba10100541f0500712b010054890240f96a0240f92b2540784c2540787f010c6ba1000054080500f161ffff542000805202000014e0031f2af44f41a9fe0742f8c0035fd6494840f929f97ff200010054ff8300d12a014039e80301aafe0b00f9aa000037290500910500001480008052c0035fd6290940f9490300b4ea031faa0b0034912c69ea38ec00f8370d040a8bac011a79cc0000344a0500915f0101f121ffff54000080120f000014490500110a0040f98cb38e52eb0300f90b1080524c9ea172e92f012949010c8be1030091e00308aa20013fd6001c00120200001480008052fe0b40f9ff830091c0035fd6000000a2941a6d42',stateOffset=480,exitOffset=488}
+  local GUARDS = {{254032528,'083042b91f0500712b040054091441f9280540b9c80300342a0140b9e0031faa'},{190234196,'002442f9c0035fd6'},{251252516,'08ec41f909f043f91f0100f12001889ac0035fd6'},{220858340,'ff8301d1fd7b04a9f44f05a9fd03019153d03bd5345e03d0691640f9947e46f9'},{222282200,'ff8303d1fd7b0aa9f85f0ba9f6570ca9f44f0da9fd83029155d03bd5f30302aa'},{288584212,'08206339090064390801092a1f010071e0079f1ac0035fd6'},{217221608,'ff0302d1fd7b04a9f72b00f9f65706a9f44f07a9fd03019155d03bd5f30300aa'},{228441940,'fd7bbda9f50b00f9f44f02a9fd030091f40300aa007040f9f30308aa5fbaab97'},{206399696,'fd7bbea9f44f01a9fd03009188f00390f30301aaf40300aa08997d3908052037'},{206403100,'ff8302d1fd7b06a9f73b00f9f65708a9f44f09a9fd83019157d03bd5f503022a'},{206398396,'ff4301d1fd7b02a9f51b00f9f44f04a9fd83009154d03bd5881640f9a8831ff8'},{217220796,'ff0301d1fd7b02a9f44f03a9fd83009154d03bd5881640f9a8831ff8e89d03d0'},{217216912,'ff8301d1e81300fdfd7b03a9f65704a9f44f05a9fdc3009108e4002f55d03bd5'},{289522708,'ff4301d1fd7b02a9f51b00f9f44f04a9fd83009101e4002f55d03bd5a81640f9'},{217213292,'ff4301d1fd7b02a9f51b00f9f44f04a9fd83009154d03bd5f30300aa881640f9'},{217212408,'ff8302d1ea1b00fde923046dfd7b05a9fa6706a9f85f07a9f65708a9f44f09a9'},{217216412,'ff8300d1fd7b01a9fd430091e89d03f008ad7d39c80b0837280840b9290040f9'},{199088372,'610300b4fd7bbda9f50b00f9f44f02a9fd030091290c40b9081904f008212d91'},{207884932,'080440b9c80300340a0040b9e0031faa8a03f837e9d503f029212d912b2540b9'},{204717768,'ff0302d1fd7b05a9f53300f9f44f07a9fd43019153d03bd5681640f9a8831ff8'},{227099136,'ffc301d1fd7b04a9f52b00f9f44f06a9fd03019155d03bd52a008052f40302aa'},{195575736,'ff4302d1fd7b03a9fc6f04a9fa6705a9f85f06a9f65707a9f44f08a9fdc30091'}}
+  local CAVE, CAVE_SIZE = 0x875CD94, 0xAC
+  local SITE, ORIGINAL = 0xC33B968, 0xD10303FF
+  local DESC, MAGIC = 0x50, '50584f4a5f50415254535f3030303031'
+  local base, page, code, pending, pendingAt, stopping, targetPid
+  local active = false
+
+  local function word(v)
+    v = v % 4294967296
+    local t = {}
+    for i=1,4 do t[i]=string.format('%02x',v%256);v=math.floor(v/256) end
+    return table.concat(t)
+  end
+  local function quad(v)
+    return word(v%4294967296)..word(math.floor(v/4294967296))
+  end
+  local function branch(from,to)
+    local delta=to-from
+    if delta%4~=0 or delta < -134217728 or delta>134217724 then fail('部位破壊の分岐先が範囲外です') end
+    return 0x14000000+(delta/4)%67108864
+  end
+  local PATCH=branch(SITE,CAVE)
+  local function patchHex(text,offset,value)
+    return text:sub(1,offset*2)..value..text:sub(offset*2+#value+1)
+  end
+  local function codeImage()
+    local image=patchHex(IMAGE.hex,IMAGE.stateOffset,quad(page))
+    return patchHex(image,IMAGE.exitOffset,quad(base+CAVE+0x20))
+  end
+  local function caveImage()
+    local image=word(0xD10043FF)..word(0xA90047F0)..word(0x58000050)..word(0xD61F0200)..quad(code)
+    image=image..string.rep('00',0x20-#image/2)
+    image=image..word(0xA8C147F0)..word(ORIGINAL)..word(branch(CAVE+0x28,SITE+4))
+    image=image..string.rep('00',DESC-#image/2)..MAGIC..quad(base)..quad(code)..quad(page)..word(#IMAGE.hex/2)..word(1)
+    return image..string.rep('00',CAVE_SIZE-#image/2)
+  end
+  local function address(v)
+    return type(v)=='number' and v>=0x10000 and v<0x1000000000000 and v%4096==0
+  end
+  local function checkTarget()
+    local info=gg.getTargetInfo()
+    if not info or info.packageName~=GAME or not info.x64 then fail('対象のARM64ゲームを選択してください') end
+    if targetPid and info.pid and targetPid~=info.pid then fail('ゲームのプロセスが変わりました。スクリプトを再実行してください') end
+    targetPid=info.pid or targetPid
+    local found=findBase()
+    if base and base~=found then fail('ゲームのプロセスが変わりました。スクリプトを再実行してください') end
+    base=found
+  end
+  local function pause(action)
+    local was=gg.isProcessPaused()
+    if not was and not gg.processPause() then fail('ゲームを一時停止できません') end
+    local ok,result=pcall(action)
+    local resumed=true
+    if not was then resumed=gg.processResume() end
+    if not ok then error(result,0) end
+    if resumed==false then fail('ゲームの再開を確認できません') end
+    return result
+  end
+  local function validate()
+    checkTarget()
+    if readHex(base+SITE+4,28)~='e83b00fdfdfb07a9f94700f9f85f09a9f6570aa9f44f0ba9fde30191' then
+      fail('HUDの対象命令が一致しません')
+    end
+    for _,g in ipairs(GUARDS) do
+      if readHex(base+g[1],#g[2]/2)~=g[2] then
+        fail(string.format('部位破壊の対象命令が一致しません (+0x%X)',g[1]))
+      end
+    end
+  end
+  local function allocate(mode)
+    local p=gg.allocatePage(mode)
+    if not address(p) then fail('部位破壊用のメモリを確保できません') end
+    return p
+  end
+  local function unhook()
+    pause(function()
+      local current=u32(base+SITE)
+      if current~=ORIGINAL and current~=PATCH then fail('部位破壊の終了時に命令が一致しません') end
+      if readHex(base+CAVE,CAVE_SIZE)~=caveImage() then fail('部位破壊の終了時にコードが一致しません') end
+      writeNumber(base+SITE,gg.TYPE_DWORD,ORIGINAL)
+      if u32(base+SITE)~=ORIGINAL then fail('部位破壊の終了を確認できません') end
+    end)
+    active=false
+  end
+  local function start()
+    if active or pending then fail('全部位破壊は実行中です') end
+    validate()
+    if gg.isProcessPaused() then fail('ゲームを再開してから実行してください') end
+    if #IMAGE.hex/2>4096 then fail('部位破壊コードが1ページを超えています') end
+    local freshCave, caveWriting, hookAttempted = false, false, false
+    local installedOk, installError=pcall(function() pause(function()
+      local current=u32(base+SITE)
+      local cave=readHex(base+CAVE,CAVE_SIZE)
+      if cave==string.rep('00',CAVE_SIZE) then
+        freshCave=true
+        if current~=ORIGINAL then fail('HUDの命令に別の変更があります') end
+        page=allocate(gg.PROT_READ+gg.PROT_WRITE)
+        code=allocate(gg.PROT_READ+gg.PROT_WRITE+gg.PROT_EXEC)
+        writeHex(page,string.rep('00',4096))
+        writeNumber(page,gg.TYPE_QWORD,base)
+        writeHex(code,codeImage())
+        caveWriting=true
+        writeHex(base+CAVE,caveImage())
+      else
+        if cave:sub(DESC*2+1,DESC*2+32)~=MAGIC then fail('部位破壊用領域が使用中です') end
+        if u64(base+CAVE+DESC+16)~=base then fail('部位破壊の保存情報が一致しません') end
+        code=u64(base+CAVE+DESC+24);page=u64(base+CAVE+DESC+32)
+        if not address(page) or not address(code) then fail('部位破壊用メモリの参照が不正です') end
+        if cave~=caveImage() or readHex(code,#IMAGE.hex/2)~=codeImage() or u64(page)~=base then
+          fail('部位破壊のコードが一致しません。ゲームを再起動してください')
+        end
+        if current~=ORIGINAL and current~=PATCH then fail('HUDの命令に別の変更があります') end
+        if u32(page+8)~=0 or u32(page+16)~=0 or u64(page+48)~=0 or u64(page+64)~=0 then
+          fail('前回の部位破壊処理が残っています。ゲームを再起動してください')
+        end
+        writeHex(page,string.rep('00',4096))
+        writeNumber(page,gg.TYPE_QWORD,base)
+      end
+      hookAttempted=true
+      writeNumber(base+SITE,gg.TYPE_DWORD,PATCH)
+      if u32(base+SITE)~=PATCH then fail('部位破壊の開始を確認できません') end
+    end) end)
+    if not installedOk then
+      local restored=pcall(function()
+        pause(function()
+          if u32(base+SITE)==PATCH and page and code and readHex(base+CAVE,CAVE_SIZE)==caveImage() then
+            writeNumber(base+SITE,gg.TYPE_DWORD,ORIGINAL)
+            if u32(base+SITE)~=ORIGINAL then fail('復元を確認できません') end
+          end
+          if freshCave and caveWriting and not hookAttempted and u32(base+SITE)==ORIGINAL then
+            writeHex(base+CAVE,string.rep('00',CAVE_SIZE))
+          end
+        end)
+      end)
+      if not restored then fail(tostring(installError)..'\n終了処理を確認できません。ゲームを再起動してください') end
+      error(installError,0)
+    end
+    active=true;stopping=false
+  end
+  local function utf16(text)
+    if type(text)~='string' then fail('部位名が不正です') end
+    local units={};local i=1
+    while i<=#text do
+      local a=text:byte(i);local n,cp
+      if a<128 then n=1;cp=a
+      elseif a>=194 and a<=223 then n=2;cp=a-192
+      elseif a>=224 and a<=239 then n=3;cp=a-224
+      elseif a>=240 and a<=244 then n=4;cp=a-240
+      else fail('部位名の文字コードが不正です') end
+      for k=1,n-1 do
+        local b=text:byte(i+k)
+        if not b or b<128 or b>191 then fail('部位名の文字コードが不正です') end
+        cp=cp*64+b-128
+      end
+      if cp==0 or cp>0x10ffff or (cp>=0xd800 and cp<=0xdfff) or
+         (n==2 and cp<128) or (n==3 and cp<2048) or (n==4 and cp<65536) then fail('部位名の文字コードが不正です') end
+      if cp>=65536 then
+        cp=cp-65536;units[#units+1]=0xd800+math.floor(cp/1024);cp=0xdc00+cp%1024
+      end
+      units[#units+1]=cp;i=i+n
+    end
+    if #units>=512 then fail('部位名が長すぎます') end
+    units[#units+1]=0
+    local bytes={}
+    for _,u in ipairs(units) do bytes[#bytes+1]=string.format('%02x%02x',u%256,math.floor(u/256)) end
+    return table.concat(bytes),#units
+  end
+  local function writeString(offset,buffer,text,optional)
+    local bytes,count=utf16(text or '')
+    if optional and (not text or text=='') then count=0 end
+    writeHex(page+buffer,bytes)
+    writeNumber(page+offset,gg.TYPE_QWORD,page+buffer)
+    writeNumber(page+offset+8,gg.TYPE_DWORD,count)
+    writeNumber(page+offset+12,gg.TYPE_DWORD,512)
+  end
+  local function array(at,size)
+    local ptr=u64(at);local count=u32(at+8);local capacity=u32(at+12)
+    if count>capacity or capacity>16777216/size or (count>0 and (ptr<0x10000 or ptr>=0x1000000000000)) then
+      fail('部位破壊の配列が不正です')
+    end
+    return ptr,count
+  end
+  local function utf8char(cp)
+    if cp<128 then return string.char(cp) end
+    if cp<2048 then return string.char(192+math.floor(cp/64),128+cp%64) end
+    if cp<65536 then return string.char(224+math.floor(cp/4096),128+math.floor(cp/64)%64,128+cp%64) end
+    return string.char(240+math.floor(cp/262144),128+math.floor(cp/4096)%64,128+math.floor(cp/64)%64,128+cp%64)
+  end
+  local function readString(at)
+    local ptr,count=array(at,2)
+    if count==0 then return '' end
+    if count>512 then fail('部位名が長すぎます') end
+    local data=readHex(ptr,count*2);local units={}
+    for i=1,#data,4 do units[#units+1]=tonumber(data:sub(i,i+1),16)+256*tonumber(data:sub(i+2,i+3),16) end
+    if units[#units]~=0 then fail('部位名の終端が不正です') end
+    local chars={};local i=1
+    while i<#units do
+      local cp=units[i]
+      if cp>=0xd800 and cp<=0xdbff then
+        local low=units[i+1]
+        if not low or low<0xdc00 or low>0xdfff then fail('部位名の文字コードが不正です') end
+        cp=65536+(cp-0xd800)*1024+low-0xdc00;i=i+1
+      elseif cp>=0xdc00 and cp<=0xdfff then fail('部位名の文字コードが不正です') end
+      if cp==0 then fail('部位名の途中に終端があります') end
+      chars[#chars+1]=utf8char(cp);i=i+1
+    end
+    return table.concat(chars)
+  end
+  local function request(cmd,payload)
+    if not active or pending or u32(page+8)~=0 or u32(page+16)~=0 then fail('部位破壊の処理が重複しています') end
+    if cmd<1 or cmd>5 then fail('部位破壊のコマンドが不正です') end
+    payload=payload or {}
+    if cmd>=2 and cmd<=4 then
+      local token=payload.actor
+      if not token or type(token.index)~='number' or type(token.serial)~='number' or
+         token.index<0 or token.index%1~=0 or token.serial<=0 or token.serial%1~=0 then fail('モンスターの参照が不正です') end
+      writeNumber(page+40,gg.TYPE_DWORD,token.index);writeNumber(page+44,gg.TYPE_DWORD,token.serial)
+    end
+    if cmd==3 or cmd==4 then
+      writeString(80,256,payload.name,false);writeString(96,1280,payload.row,true)
+    end
+    if cmd==4 then
+      writeNumber(page+164,gg.TYPE_FLOAT,payload.target)
+      writeNumber(page+168,gg.TYPE_DWORD,payload.expectedCount)
+      writeNumber(page+172,gg.TYPE_FLOAT,payload.expectedValue)
+    end
+    writeNumber(page+12,gg.TYPE_DWORD,0)
+    pending=cmd;pendingAt=os.time()
+    writeNumber(page+8,gg.TYPE_DWORD,cmd)
+  end
+  local function stop()
+    if not active then return true end
+    stopping=true
+    if not pending then request(5) end
+    return false
+  end
+  local function poll()
+    if not pending then return nil end
+    checkTarget()
+    if u32(page+8)~=0 or u32(page+16)~=0 then
+      if os.time()-pendingAt>15 then
+        unhook();pending=nil;stopping=false
+        fail('部位破壊の応答がありません。ゲームを再起動してください')
+      end
+      return nil
+    end
+    local cmd=pending;pending=nil
+    local status=readNumber(page+12,gg.TYPE_DWORD)
+    if stopping and cmd~=5 then request(5);return nil end
+    if cmd==5 then
+      unhook();stopping=false
+      if status~=1 then fail('部位破壊の終了処理に失敗しました') end
+      return {stopped=true}
+    end
+    if status==-8 and cmd==2 then return {names={},missing=true} end
+    if status==-7 and cmd==4 then return {applied=false} end
+    if status~=1 then
+      local reasons={[-1]='フィールドが切り替わりました',[-2]='自キャラを確認できません',[-3]='対象配列が不正です',[-5]='部位データが不正です',[-6]='部位の耐久値が不正です',[-7]='部位の状態が変わりました',[-8]='モンスターが未ロードまたは討伐済みです'}
+      fail(reasons[status] or ('部位破壊に失敗しました ('..tostring(status)..')'))
+    end
+    if cmd==1 then
+      local ptr,count=array(page+48,8);local tokens={}
+      for i=0,count-1 do tokens[#tokens+1]={index=u32(ptr+i*8),serial=u32(ptr+i*8+4)} end
+      return {tokens=tokens}
+    elseif cmd==2 then
+      local ptr,count=array(page+64,16);local names={}
+      for i=0,count-1 do names[#names+1]=readString(ptr+i*16) end
+      return {names=names}
+    elseif cmd==4 then return {applied=true} end
+    local flags=u32(page+128)
+    local function bit(mask) return math.floor(flags/mask)%2==1 end
+    return {row=readString(page+112),missing=bit(1),broken=bit(2),breakable=bit(4),locked=bit(8),active=bit(16),hasCut=bit(32),
+      physical=readNumber(page+132,gg.TYPE_DWORD),count=readNumber(page+136,gg.TYPE_DWORD),maxCount=readNumber(page+140,gg.TYPE_DWORD),
+      value=readNumber(page+144,gg.TYPE_FLOAT),cutValue=readNumber(page+148,gg.TYPE_FLOAT),maxHealth=readNumber(page+152,gg.TYPE_FLOAT),
+      maxDes=readNumber(page+156,gg.TYPE_FLOAT),maxCut=readNumber(page+160,gg.TYPE_FLOAT)}
+  end
+  return {start=start,request=request,poll=poll,stop=stop}
+end)()
+
+local function makePartsScheduler(native, clock, notify)
+  clock = clock or function() return os.time() * 1000 end
+  notify = notify or function(message) gg.toast(message) end
+  local run
+  local last = {broken = 0, parts = 0, skipped = 0, monsters = 0}
+  local api = {}
+
+  local function finite(value)
+    return type(value) == "number" and value == value and
+           value > -math.huge and value < math.huge
+  end
+
+  local function integer(value)
+    return finite(value) and value >= 0 and value % 1 == 0
+  end
+
+  local function nextValue(state)
+    for _, key in ipairs({"value", "cutValue", "maxHealth", "maxDes", "maxCut"}) do
+      if not finite(state[key]) then error("部位の耐久値が不正です", 0) end
+    end
+    if state.value < 0 or state.cutValue < 0 or state.maxHealth <= 0 or
+       state.maxDes < 0 or state.maxCut < 0 or
+       (state.maxDes == 0 and state.maxCut == 0) then
+      error("部位の耐久値が不正です", 0)
+    end
+    local cutDelta = state.hasCut and math.max(0, state.maxCut - state.cutValue) or 0
+    local target = math.max(state.value, state.maxDes, state.value + cutDelta)
+    target = target + math.max(0.0001, math.abs(target) * 0.000001)
+    -- The relative increment exceeds a float ULP. Reject overflow before GG
+    -- converts the value to the game's 32-bit accumulator representation.
+    if not finite(target) or target > 3.4028234663852886e38 or target <= state.value then
+      error("部位の耐久値が範囲外です", 0)
+    end
+    return target
+  end
+
+  local function recordReason(reason)
+    if reason then run.reason = run.reason or reason end
+  end
+
+  local function settle(job, broken, reason)
+    if job.done then return end
+    job.done = true
+    run.remaining = run.remaining - 1
+    if broken then
+      run.stats.broken = run.stats.broken + 1
+    else
+      run.stats.skipped = run.stats.skipped + 1
+      recordReason(reason or "破壊を確認できない部位があります")
+    end
+  end
+
+  local function completeStop(extraError)
+    local finished = run
+    last = finished.stats
+    run = nil
+    local count = tostring(last.broken) .. "/" .. tostring(last.parts)
+    local message = "全部位破壊 " .. count
+    if extraError then
+      message = message .. "　" .. tostring(extraError)
+    elseif finished.result == "cancelled" then
+      message = message .. "　停止"
+    elseif finished.reason then
+      message = message .. "　" .. finished.reason
+    elseif last.skipped > 0 or last.broken ~= last.parts then
+      message = message .. "　未確認あり"
+    end
+    notify(message)
+  end
+
+  local function finish(result, reason)
+    if not run or run.stopping then return end
+    run.result = result
+    recordReason(reason)
+    run.stats.skipped = run.stats.skipped + run.remaining
+    run.remaining = 0
+    run.pending = nil
+    run.stopping = true
+    local ok, stopped = pcall(native.stop)
+    if not ok then completeStop(stopped)
+    elseif stopped == true then completeStop() end
+  end
+
+  local function request(command, payload, kind, job)
+    native.request(command, payload or {})
+    run.pending = {kind = kind, job = job}
+  end
+
+  local function apply(job, state)
+    if not integer(state.physical) or state.physical > 4 or
+       (state.hasCut and state.physical == 4) then
+      settle(job, false, "属性を確認できない部位があります")
+      return
+    end
+    if not integer(state.count) or not integer(state.maxCount) then
+      error("部位の破壊段階が不正です", 0)
+    end
+    local target = nextValue(state)
+    job.beforeCount = state.count
+    request(4, {actor = job.actor, name = job.name, row = job.row,
+                target = target, expectedCount = state.count,
+                expectedValue = state.value}, "apply", job)
+  end
+
+  local function inspectResult(job, state, initial)
+    local now = clock()
+    if initial then
+      if state and not state.missing and not state.breakable and not state.broken then
+        return
+      end
+      run.stats.parts = run.stats.parts + 1
+      run.remaining = run.remaining + 1
+      run.jobs[#run.jobs + 1] = job
+      job.row = state and state.row or nil
+      if not state or state.missing then
+        settle(job, false, "部位情報を取得できません")
+        return
+      end
+      if state.broken then settle(job, true); return end
+      if state.locked then settle(job, false, "ロック中の部位があります"); return end
+      if not state.active then settle(job, false, "現在無効な部位があります"); return end
+      if not integer(state.maxCount) or not integer(state.count) then
+        error("部位の破壊段階が不正です", 0)
+      end
+      job.budget = math.max(1, state.maxCount - state.count)
+    elseif state and state.broken then
+      job.brokenAt = job.brokenAt or now
+      if now - job.brokenAt >= 100 then settle(job, true)
+      else job.nextAt = now + 50 end
+      return
+    else
+      job.brokenAt = nil
+      if job.attempts > 0 then
+        local advanced = state and not state.missing and state.active and
+                         integer(state.count) and state.count > job.beforeCount
+        if not (advanced and job.attempts < job.budget and
+                integer(state.maxCount) and state.count < state.maxCount) then
+          if now < job.confirmUntil then job.nextAt = now + 50
+          else settle(job, false, "破壊を確認できない部位があります") end
+          return
+        end
+      end
+      if not state or state.missing then
+        settle(job, false, "部位情報を取得できません"); return
+      end
+      if not state.active then settle(job, false, "現在無効な部位があります"); return end
+      if state.locked then settle(job, false, "ロック中の部位があります"); return end
+      if not state.breakable then
+        settle(job, false, "破壊対象が変わりました"); return
+      end
+    end
+    apply(job, state)
+  end
+
+  local function response(result)
+    local pending = run.pending
+    run.pending = nil
+    if pending.kind == "snapshot" then
+      if type(result.tokens) ~= "table" then error("対象一覧が不正です", 0) end
+      run.tokens = result.tokens
+      run.stats.monsters = #result.tokens
+    elseif pending.kind == "names" then
+      if result.missing then
+        recordReason("読み込みから外れた対象があります")
+      else
+        if type(result.names) ~= "table" then error("部位一覧が不正です", 0) end
+        local seen = {}
+        for _, name in ipairs(result.names) do
+          if type(name) ~= "string" or #name == 0 then error("部位名が不正です", 0) end
+          if not seen[name] then
+            seen[name] = true
+            run.probes[#run.probes + 1] = {
+              actor = pending.job.actor, name = name, attempts = 0,
+              nextAt = 0, confirmUntil = 0, done = false
+            }
+          end
+        end
+      end
+    elseif pending.kind == "probe" then
+      inspectResult(pending.job, result, true)
+    elseif pending.kind == "inspect" then
+      inspectResult(pending.job, result, false)
+    elseif pending.kind == "apply" then
+      local job = pending.job
+      if not result.applied then
+        settle(job, false, "実行前に部位の状態が変わりました")
+      else
+        job.attempts = job.attempts + 1
+        job.nextAt = clock() + 50
+        job.confirmUntil = clock() + 2000
+      end
+    end
+  end
+
+  local function schedule()
+    if run.pending then return end
+    -- Probe every discovered key. New monsters are limited to the start snapshot.
+    local probe = run.probes[run.probeIndex]
+    if probe then
+      run.probeIndex = run.probeIndex + 1
+      request(3, {actor = probe.actor, name = probe.name}, "probe", probe)
+      return
+    end
+    if run.tokens and run.tokenIndex <= #run.tokens then
+      local actor = run.tokens[run.tokenIndex]
+      run.tokenIndex = run.tokenIndex + 1
+      request(2, {actor = actor}, "names", {actor = actor})
+      return
+    end
+    if run.remaining == 0 then finish("completed"); return end
+    local now = clock()
+    for _ = 1, #run.jobs do
+      if run.jobIndex > #run.jobs then run.jobIndex = 1 end
+      local job = run.jobs[run.jobIndex]
+      run.jobIndex = run.jobIndex + 1
+      if not job.done and job.nextAt <= now then
+        request(3, {actor = job.actor, name = job.name, row = job.row}, "inspect", job)
+        return
+      end
+    end
+  end
+
+  function api.start()
+    if run then api.cancel(); return end
+    run = {started = clock(), tokens = nil, tokenIndex = 1, probes = {}, probeIndex = 1,
+           jobs = {}, jobIndex = 1, remaining = 0, stopping = false,
+           stats = {broken = 0, parts = 0, skipped = 0, monsters = 0}}
+    local ok, err = pcall(function()
+      native.start()
+      request(1, nil, "snapshot")
+    end)
+    if not ok then finish("failed", tostring(err)) end
+  end
+
+  function api.cancel()
+    finish("cancelled")
+  end
+
+  function api.poll()
+    if not run then return end
+    local ok, err = pcall(function()
+      if run.stopping then
+        local result = native.poll()
+        if result and result.stopped then completeStop() end
+        return
+      end
+      if clock() - run.started >= 110000 then
+        finish("partial", "時間内に確認できませんでした")
+        return
+      end
+      if run.pending then
+        local result = native.poll()
+        if not result then return end
+        response(result)
+      end
+      if run and not run.stopping then schedule() end
+    end)
+    if not ok then
+      if run and run.stopping then completeStop(err)
+      else finish("failed", tostring(err)) end
+    end
+  end
+
+  function api.isRunning()
+    return run ~= nil
+  end
+
+  function api.label()
+    local stats = run and run.stats or last
+    local text = "全部位破壊  " .. tostring(stats.broken) .. "/" .. tostring(stats.parts)
+    if run then text = text .. (run.stopping and "  停止中" or "  [停止]") end
+    return text
+  end
+
+  return api
+end
+
+local parts = makePartsScheduler(partsNative)
+
+
+local killNative = (function()
+  local SITE, ORIGINAL = 0xC33B968, 0xD10303FF
+  local CAVE, CAVE_SIZE = 0x89C09AC, 0x50
+  local WORLD_PTR = 0x142C8718
+  local OBJECT_ARRAY = 0x14100B48
+  local MAX_TARGETS = 48
+  local MAGIC = '4b494c4c41555232'
+  local CTRL_PTR_OFFSET = 0x128
+  local PARTS_MAGIC = '50584f4a5f50415254535f3030303031'
+  local LEGACY_MAGIC = '50584f4a5f44454154485f4e4f544531'
+  local WORKER = [[ff030cd1e00700a9e20f01a9e41702a9e61f03a9e82704a9ea2f05a9ec3706a9ee3f07a9f04708a9f24f09a9f4570aa9f65f0ba9f8670ca9fa6f0da9fc770ea9fe7b00f900423bd5e07f00f9e00708ade20f09ade4170aade61f0bade8270cadea2f0dadec370eadee3f0fadf04710adf24f11adf45712adf65f13adf86714adfa6f15adfc7716adfe7f17ade004005828000094fe7f57adfc7756adfa6f55adf86754adf65f53adf45752adf24f51adf04750adee3f4fadec374eadea2f4dade8274cade61f4bade4174aade20f49ade00748ade97f40f909421bd5e00740a9e20f41a9e41742a9e61f43a9e82744a9ea2f45a9ec3746a9ee3f47a9f04748a9f24f49a9f4574aa9f65f4ba9f8674ca9fa6f4da9fc774ea9fe7b40f9ff030c91c0035fd61f2003d50000000000000000c00600b4692989d2080040f98989a9f229a8caf2494ae6f21f0109ebe1050054081040b91f05007181050054ff0305d1fa6710a91a0440f9ea6b00fde9a30d6dfd7700f9fe6f0fa9f85f11a9f65712a9f44f13a99a0200b4081840f9e9ffffd23300a0d2f3fffff20901098b3f0113eba3010054091440b93f01017148010054091840b90a1440b93f010a6bc2000054091c40f9eaffffd229010a8b3f0113ebe20100548800805229008052081000b9095800b9f44f53a9fd7740f9f65752a9ea6b40fdf85f51a9fa6750a9fe6f4fa9e9a34d6dff030591c0035fd6092040f92a010a8b5f0113eb231a0054290140f93f0108ebc1190054092840b929050011092800b9092840b969fd073609528752f70300aae00308aa89e4a1724903098b20013fd6f40300aac00000b488e49952e00314aa28dfa1724803088b00013fd6e8ffffd20800088b1f0113ebe80317aa43170054092940f93f0100ebe1160054091d40f90a1940b90b038052f80300aae00308aa5325ab9be10313aa4b010094e0230034750240f988428e523900a0d26826a272f6031aaaf9fffff25a03088be00315aa40033fd61f1c0072e1220054681240b91f090071802000541f05007160140054c821003508eb40f9e9ffffd20901098b3f0119eb23210054081141fda9acd9d20a1541fda939e8f2091941fdffff00a900c1601e2101679eff0f00f9ffff0ba9ff6700f90020611e651c0054a8acd9d240c1601ea839e8f20101679e0020611ea51b005420c1601e0101679e0020611e251b005488a98052e1230091e2e302914885a172e00314aac802088b00013fd6e06340fda8acd9d2a839e8f201c0601e0201679e2020621e651900540800d0d2c810e8f20201679e2020621ecc1800540800d0d2c80ce8f20101679e0020611e4d0100540800d0d20900d0d2c80ef8f2c90ce8f20101679e2201679e0028611e0020621eccffff540800d0d2c80cf8f20101679e0020611e450100540800d0d20900d0d2c80ee8f2c90cf8f20101679e2201679e0028611e0020621ec4ffff5408000090090000900a000090016944fd08000090235544fd026544fde91a40b90b0000900008611e645d44fdcbaa8a52297d0253abaaaa72e81a40b9e1830291e00315aae2031f2a08050012e3031faa240080520108601e08090051e95b00fd340080522208431f435144fdeae300b22af0e7f24501679e2a7dab9bebf300b2abf4e7f2230c441f6401679eebf300b22214421fabf8f7f24afd60d36501679e2310431f4a050a0b04107c1e2214421f05106e1e29010a4b2601631e0900d0d20a00d8d22310431f690de8f28a0be8f22401679e4701679e2214421f2114431fc310471f0401621ea809e8d20008621e0201679e88059d52a8b9a172c802088b8208471f6420411f6328401f4090401f410c411fe0070a6d00013fd61f1c0072200c0054e81e40b908050011e81e00b9741200b923ffff1788008052490080521effff17890080526a008052091100b90a5900b91bffff17888a9d52e00315aae88ba172c802088b00013fd6e8ffffd20800088b1f0119eb830c005408000090e004000f890e8052015944fde8830291090da072e85f00f988a89952e1e302916885a172ff5b0179c802088be9ab00b9e15300fde06300fd00013fd608d092520840201e0853a9720001271e0021201eac0600540021281e6606005448e19a526884a7720001271e0021201ec905005488359a52a81fa272c802088b00013fd6faffffd2e04f00f908001a8b1f0119eba304005488568f52e1630291e00315aa8885a172c802088b00013fd608001a8b1f0119eb8303005408a78952f40300aaa8cda172c802088b00013fd6fbffffd208001b8b1f0119eb6302005400e4006f88469f52e0e300a9488aa172e0230091c802088be083813ce083823ce083833ce083843ce083853ce083863ce083873ce083883c00013fd608001b8b1f0119eb02050054e92640b929050011e92600b97f0a00f9e91a40b929050011e91a00b9e91a40b9e81640b93f01086ba3d7ff5419000014e00315aa40033fd61f1c0072a0000054e82240b908050011e82200b909000014681640b9080500111f510071681600b9e3d5ff54e82640b908050011e82600b97f0a00f9e81a40b908050011e81a00b9e81a40b9e91640b91f01096b83d4ff5448008052e81200b9a1feff17881e9b52fa0300aa00000d91a87ba172e10318aad902088b20033fd640230d91e10315aa20033fd640430d91e10318aa20033fd600c1221e0190641e88c09c52a825a272e00314aae1031aaac802088be2031f2ae3031f2a0028611e40f302fd00013fd608000090006144fd600a00fd84feff17280040f9eaffffd22900a0d2e9fffff20a010a8b5f0109eb230500542b0840b90ad092520a13a0727f010a6b880400542a0c40b94a0400340c2440f9edffffd28d010d8bbf0109eba30300548d2540b97f010d6b420300548c0940f9edffffd28e010d8bdf0109eba30200546efd4dd3ce1d7d928c696ef88d010d8bbf0109ebe3010054693d00120b0380522931ab9b2b0140f97f0108eb21010054281140b91f010a6bc1000054280940b90904a2521f01096ae0179f1ac0035fd6e0031f2ac0035fd600000000176cc1166cc156bf34c756a5e31dc73e4800650061006c001aa0011aa001fa3e02000000000000001aa0011aa0012abf399d52a246df913f]]
+  local base, page, workerPage, pid, lastCave, runWorld
+  local busy, cleaning, disabled, enabled, hooked = false, false, false, false, false
+  local cleanupAt, started, lastChange, confirmed, total = 0, 0, 0, 0, 0
+  local nextScan, batchKilled, emergencyStopTried = 0, 0, false
+  local processed = {}
+  local SCAN_INTERVAL, RETRY_AFTER, MAX_SEEN_AGE = 5, 45, 90
+  local function word(n)
+    n=n%4294967296
+    local out={}
+    for _=1,4 do out[#out+1]=string.format('%02x',n%256); n=math.floor(n/256) end
+    return table.concat(out)
+  end
+  local function quad(n)
+    return word(n%4294967296)..word(math.floor(n/4294967296))
+  end
+  local function bto(src,dst)
+    local delta=dst-src
+    if delta%4~=0 or delta < -134217728 or delta > 134217724 then fail('キルオーラ: 分岐範囲外') end
+    return (0x14000000+delta/4%67108864)%4294967296
+  end
+  local function valid(n)
+    return type(n)=='number' and n>=0x10000 and n<0x1000000000000 and n%1==0
+  end
+  local function get(n)
+    local ok,value=pcall(u64,n)
+    return ok and valid(value) and value or nil
+  end
+  local function target()
+    local info=gg.getTargetInfo()
+    if not info or info.packageName~=GAME or not info.x64 or not info.pid then fail('MHOutlanders ARM64を選択してください') end
+    if pid and pid~=info.pid then fail('ゲームのプロセスが変わりました。スクリプトを再実行してください') end
+    pid=info.pid
+    local newBase=findBase()
+    if base and base~=newBase then fail('libUnreal.soが切り替わりました') end
+    base=newBase
+    return base
+  end
+  local function paused(action)
+    local was=gg.isProcessPaused()
+    if not was and not gg.processPause() then fail('プロセス停止に失敗しました') end
+    local ok, result=pcall(action)
+    if not was then
+      local resumed,r=pcall(gg.processResume)
+      if not resumed or r==false then fail('プロセス再開に失敗しました') end
+    end
+    if not ok then error(result,0) end
+    return result
+  end
+  local function codeHex() return WORKER end
+  local function caveHex()
+    -- Save the original HUD return address and scratch register before calling
+    -- the assembly entry stub, which also saves/restores all GPR/SIMD/NZCV.
+    local t=word(0xD10043FF)..word(0xA9007BF0)
+    t=t..word(0x580000D0)..word(0xD63F0200)
+    t=t..word(0xA9407BF0)..word(0x910043FF)..word(ORIGINAL)
+    t=t..word(bto(CAVE+0x1C,SITE+4))
+    t=t..quad(workerPage)
+    -- Keep this stub below 0x89C0A00, which belongs to attack/reload speed.
+    t=t..MAGIC..quad(base)..quad(workerPage)..quad(page)
+    if #t/2>CAVE_SIZE then fail('キルオーラ: コード領域が不足しています') end
+    return t..string.rep('00',CAVE_SIZE-#t/2)
+  end
+  local function classIsMonster(class, monsterClass, classIdx, cached)
+    if cached[class]~=nil then return cached[class] end
+    local result=false
+    local ok=pcall(function()
+      local idx=u32(class+0x38)
+      if classIdx>idx or idx>4096 then return end
+      local arr=get(class+0x30)
+      if arr and get(arr+classIdx*8)==monsterClass+0x30 then result=true end
+    end)
+    cached[class]=ok and result or false
+    return cached[class]
+  end
+  local function enumerate(exclude)
+    local root=target()
+    local world=get(root+WORLD_PTR)
+    if not world then fail('フィールド未ロード') end
+    local levels=get(world+0x188)
+    local count=u32(world+0x190)
+    if not levels or count<1 or count>256 then fail('レベル配列が不正です') end
+    local classCell=get(root+0x13E66CF8)
+    local monsterClass=classCell and get(classCell) or nil
+    if not monsterClass then fail('モンスターのクラスが未ロードです') end
+    local classIndex=u32(monsterClass+0x38)
+    if classIndex>4096 then fail('モンスターのクラスが不正です') end
+    local objects=root+OBJECT_ARRAY
+    local objectCount=u32(objects+0x24)
+    local chunks=get(objects+0x10)
+    if not chunks or objectCount<1 or objectCount>10000000 then fail('オブジェクト配列が不正です') end
+    local levelsReq={}
+    for i=0,count-1 do levelsReq[#levelsReq+1]={address=levels+8*i,flags=gg.TYPE_QWORD} end
+    local levelsValues=readValues(levelsReq)
+    local cache, targets, scanned, seen={}, {}, 0, {}
+    for li=1,#levelsValues do
+      if #targets>=MAX_TARGETS or scanned>=20000 then break end
+      local level=tonumber(levelsValues[li].value)
+      if valid(level) then
+        local ok,actorList,number=pcall(function()
+          return get(level+0xa0), u32(level+0xa8)
+        end)
+        if ok and actorList and number>0 and number<=50000 then
+          local limit=math.min(number,20000-scanned)
+          for pos=0,limit-1,64 do
+            if #targets>=MAX_TARGETS then break end
+            local req={}
+            local c=math.min(64,limit-pos)
+            for j=0,c-1 do req[j+1]={address=actorList+(pos+j)*8,flags=gg.TYPE_QWORD} end
+            local okActors,values=pcall(readValues,req)
+            if not okActors then break end
+            local actors,fields={},{}
+            for j=1,c do
+              local a=tonumber(values[j].value)
+              if valid(a) and not seen[a] then
+                seen[a]=true
+                actors[#actors+1]=a
+                fields[#fields+1]={address=a+0x8,flags=gg.TYPE_DWORD}
+                fields[#fields+1]={address=a+0x10,flags=gg.TYPE_QWORD}
+                fields[#fields+1]={address=a+0x0c,flags=gg.TYPE_DWORD}
+                fields[#fields+1]={address=a+0x180,flags=gg.TYPE_BYTE}
+                fields[#fields+1]={address=a+0x8c8,flags=gg.TYPE_BYTE}
+                fields[#fields+1]={address=a+0x900,flags=gg.TYPE_BYTE}
+              end
+            end
+            if #actors>0 then
+              local okDetails,detail=pcall(readValues,fields)
+              if okDetails then
+                for k,a in ipairs(actors) do
+                  local start=(k-1)*6
+                  local flags=tonumber(detail[start+1].value) or 0
+                  local class=tonumber(detail[start+2].value) or 0
+                  local idx=tonumber(detail[start+3].value) or -1
+                  local initialized=(tonumber(detail[start+4].value) or 0)%256
+                  local dead=(tonumber(detail[start+5].value) or 0)%256
+                  local dead2=(tonumber(detail[start+6].value) or 0)%256
+                  if idx>=0 and idx<objectCount and initialized==3 and dead==0 and dead2==0 and
+                     not hasMask(flags%4294967296,0x40000000) and valid(class) and
+                     classIsMonster(class,monsterClass,classIndex,cache) then
+                    local item= get(chunks+math.floor(idx/65536)*8)
+                    item=item and (item+(idx%65536)*24) or nil
+                    if item then
+                      local okSerial,original,serial=pcall(function()
+                        return u64(item),u32(item+16)
+                      end)
+                      local key=tostring(idx)..':'..tostring(serial)
+                      if okSerial and original==a and serial>0 and
+                         (not exclude or not exclude[key] or os.time()-exclude[key]>=RETRY_AFTER) then
+                        targets[#targets+1]={actor=a,index=idx,serial=serial}
+                        if #targets>=MAX_TARGETS then break end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+          scanned=scanned+limit
+        end
+      end
+    end
+    if get(root+WORLD_PTR)~=world then fail('フィールド切り替えを検出しました') end
+    return targets,world
+  end
+  local function checkFreeCave()
+    if u32(base+SITE)~=ORIGINAL then fail('キルオーラ: 描画処理が使用中。ゲームを再起動してください') end
+    local cave=readHex(base+CAVE,CAVE_SIZE)
+    if cave~=string.rep('00',CAVE_SIZE) then
+      fail('キルオーラ: 旧版または別の処理が残っています。ゲームを再起動してください')
+    end
+    return cave
+  end
+  local function ensurePages()
+    if page and workerPage then
+      if u64(workerPage+CTRL_PTR_OFFSET)~=page or
+         readHex(workerPage,CTRL_PTR_OFFSET)~=WORKER:sub(1,CTRL_PTR_OFFSET*2) or
+         readHex(workerPage+CTRL_PTR_OFFSET+8,#WORKER/2-CTRL_PTR_OFFSET-8)~=
+           WORKER:sub(CTRL_PTR_OFFSET*2+17) then
+        fail('キルオーラ: ネイティブ実行コードが変更されています')
+      end
+      return
+    end
+    page=gg.allocatePage(gg.PROT_READ+gg.PROT_WRITE)
+    workerPage=gg.allocatePage(gg.PROT_READ+gg.PROT_WRITE+gg.PROT_EXEC)
+    if not valid(page) or not valid(workerPage) or page%4096~=0 or workerPage%4096~=0 then
+      fail('キルオーラ: 実行領域を確保できません')
+    end
+    writeHex(workerPage,WORKER)
+    writeNumber(workerPage+CTRL_PTR_OFFSET,gg.TYPE_QWORD,page)
+    if u64(workerPage+CTRL_PTR_OFFSET)~=page then fail('キルオーラ: 制御領域の接続失敗') end
+  end
+  -- Keep the working native implementation and its entry point unchanged.
+  -- The same allocated control page is reloaded between batches only when
+  -- the native worker has reported completion (state=2).
+  local function fillPage(list,world,pawn)
+    writeHex(page,string.rep('00',0x100+#list*24))
+    writeHex(page,MAGIC)
+    writeNumber(page+0x08,gg.TYPE_QWORD,base)
+    writeNumber(page+0x10,gg.TYPE_DWORD,0)
+    writeNumber(page+0x14,gg.TYPE_DWORD,#list)
+    writeNumber(page+0x18,gg.TYPE_DWORD,0)
+    writeNumber(page+0x1c,gg.TYPE_DWORD,0)
+    writeNumber(page+0x20,gg.TYPE_DWORD,0)
+    writeNumber(page+0x24,gg.TYPE_DWORD,0)
+    writeNumber(page+0x28,gg.TYPE_DWORD,0)
+    writeNumber(page+0x30,gg.TYPE_QWORD,world)
+    writeNumber(page+0x38,gg.TYPE_QWORD,page+0x100)
+    writeNumber(page+0x40,gg.TYPE_QWORD,base+WORLD_PTR)
+    writeNumber(page+0x48,gg.TYPE_QWORD,base+OBJECT_ARRAY)
+    writeNumber(page+0x50,gg.TYPE_QWORD,pawn)
+    writeNumber(page+0x58,gg.TYPE_DWORD,0)
+    local writes={}
+    for i,tok in ipairs(list) do
+      local at=page+0x100+(i-1)*24
+      writes[#writes+1]={address=at,flags=gg.TYPE_QWORD,value=string.format('%.0f',tok.actor)}
+      writes[#writes+1]={address=at+8,flags=gg.TYPE_DWORD,value=tostring(tok.index)}
+      writes[#writes+1]={address=at+12,flags=gg.TYPE_DWORD,value=tostring(tok.serial)}
+    end
+    if #writes>0 then checkedWrite(writes) end
+  end
+  local function install(list,world,pawn)
+    target()
+    lastCave=checkFreeCave()
+    local ok,installError=pcall(paused,function()
+      if u32(base+SITE)~=ORIGINAL or readHex(base+CAVE,CAVE_SIZE)~=lastCave then
+        fail('キルオーラ: 設置対象のコードが変更されました')
+      end
+      ensurePages()
+      fillPage(list,world,pawn)
+      writeHex(base+CAVE,caveHex())
+      writeNumber(base+SITE,gg.TYPE_DWORD,bto(SITE,CAVE))
+      if u32(base+SITE)~=bto(SITE,CAVE) then fail('キルオーラ: フック設置の確認に失敗') end
+      writeNumber(page+0x10,gg.TYPE_DWORD,1)
+    end)
+    if not ok then
+      local restored=pcall(function()
+        paused(function()
+          if page then pcall(writeNumber,page+0x10,gg.TYPE_DWORD,3) end
+          if u32(base+SITE)==bto(SITE,CAVE) then
+            writeNumber(base+SITE,gg.TYPE_DWORD,ORIGINAL)
+            if u32(base+SITE)~=ORIGINAL then fail('キルオーラ: フックを戻せません') end
+          end
+        end)
+      end)
+      disabled=true
+      if not restored then fail('キルオーラ: 復旧失敗。ゲームを再起動してください / '..tostring(installError)) end
+      fail(installError)
+    end
+    hooked=true
+  end
+  local function rearm(list,world,pawn)
+    if not hooked or not page or not workerPage then fail('キルオーラ: 再開条件が不正です') end
+    if world~=runWorld then fail('キルオーラ: フィールドが切り替わりました') end
+    paused(function()
+      if u32(base+SITE)~=bto(SITE,CAVE) or
+         readHex(base+CAVE,CAVE_SIZE)~=caveHex() or
+         u64(workerPage+CTRL_PTR_OFFSET)~=page then
+        fail('キルオーラ: フックが変更されました')
+      end
+      if u32(page+0x10)~=2 then fail('キルオーラ: 前の討伐処理が未完了です') end
+      fillPage(list,world,pawn)
+      writeNumber(page+0x10,gg.TYPE_DWORD,1)
+    end)
+  end
+  local function unhook()
+    target()
+    paused(function()
+      local site=u32(base+SITE)
+      if site~=bto(SITE,CAVE) and site~=ORIGINAL then fail('描画コードが書き換わりました') end
+      if page then writeNumber(page+0x10,gg.TYPE_DWORD,3) end
+      if site~=ORIGINAL then
+        writeNumber(base+SITE,gg.TYPE_DWORD,ORIGINAL)
+        if u32(base+SITE)~=ORIGINAL then fail('フックの復元に失敗しました') end
+      end
+    end)
+    busy=false
+    hooked=false
+    cleaning=true
+    cleanupAt=os.time()+2
+  end
+  local function cleanup()
+    if not cleaning or os.time()<cleanupAt then return end
+    target()
+    paused(function()
+      if u32(base+SITE)~=ORIGINAL then fail('描画フックが残っています') end
+      if readHex(base+CAVE,CAVE_SIZE)~=caveHex() then fail('実行領域が変更されました') end
+      writeHex(base+CAVE,lastCave)
+    end)
+    cleaning=false
+  end
+  local function markProcessed(list)
+    local now=os.time()
+    for _,tok in ipairs(list) do
+      processed[tostring(tok.index)..':'..tostring(tok.serial)]=now
+    end
+  end
+  local function pruneProcessed()
+    local now=os.time()
+    for key,when in pairs(processed) do
+      if now-when>MAX_SEEN_AGE then processed[key]=nil end
+    end
+  end
+  local function start()
+    if disabled then fail('キルオーラ: ゲームを再起動してください') end
+    if cleaning then fail('キルオーラ: 終了処理中') end
+    if enabled then
+      enabled=false
+      if page and busy then pcall(writeNumber,page+0x10,gg.TYPE_DWORD,3) end
+      gg.toast('キルオーラ: OFF')
+      return
+    end
+    if hooked then fail('キルオーラ: 停止処理中') end
+    if parts.isRunning() then fail('全部位破壊の終了後に実行してください') end
+    if gg.isProcessPaused() then fail('ゲームを再開してください') end
+    target()
+    enabled=true
+    nextScan=0
+    confirmed=0
+    total=0
+    processed={}
+    gg.toast('キルオーラ: ON')
+  end
+  local function poll()
+    if cleaning then
+      local ok,err=pcall(cleanup)
+      if not ok then
+        disabled=true;enabled=false;cleaning=false
+        gg.toast('キルオーラ: 復元エラー・ゲームを再起動してください '..tostring(err))
+      end
+      return
+    end
+    if disabled then
+      if hooked and not emergencyStopTried then
+        emergencyStopTried=true
+        pcall(unhook)
+      end
+      return
+    end
+    if not enabled then
+      if hooked then
+        local ok,err=pcall(unhook)
+        if not ok then
+          disabled=true;busy=false
+          gg.alert('キルオーラ: OFF時の復元失敗・ゲームを再起動してください。\n'..tostring(err))
+        end
+      end
+      return
+    end
+    if busy then
+      local ok,state,moved,killed,failed,lastError=pcall(function()
+        local req={}
+        for _,off in ipairs({0x10,0x1c,0x20,0x24,0x58}) do
+          req[#req+1]={address=page+off,flags=gg.TYPE_DWORD}
+        end
+        local r=readValues(req)
+        return tonumber(r[1].value),tonumber(r[2].value),tonumber(r[3].value),
+               tonumber(r[4].value),tonumber(r[5].value)
+      end)
+      if not ok or not state then
+        enabled=false;disabled=true;busy=false
+        gg.toast('キルオーラ: 状態の読取失敗・ゲームの再起動が必要です')
+        return
+      end
+      if killed>batchKilled then
+        confirmed=confirmed+(killed-batchKilled)
+        batchKilled=killed
+        lastChange=os.time()
+      end
+      if state==2 then
+        busy=false
+        nextScan=os.time()+1
+        return
+      end
+      if state==3 or state==4 then
+        if state==4 and lastError~=2 and lastError~=3 then
+          enabled=false;disabled=true
+          gg.toast('キルオーラ: 実行異常 '..tostring(lastError)..'・ゲーム再起動が必要です')
+        end
+        local okStop,err=pcall(unhook)
+        if not okStop then
+          enabled=false;disabled=true;busy=false
+          gg.toast('キルオーラ: フック復元失敗 '..tostring(err))
+        end
+        processed={}
+        runWorld=nil
+        nextScan=os.time()+SCAN_INTERVAL
+        return
+      end
+      if os.time()-started>55 or os.time()-lastChange>25 then
+        pcall(writeNumber,page+0x10,gg.TYPE_DWORD,3)
+      end
+      return
+    end
+    if os.time()<nextScan then return end
+    nextScan=os.time()+SCAN_INTERVAL
+    pruneProcessed()
+    local ok,list,world=pcall(enumerate,processed)
+    if not ok then return end -- scene streaming: retry on the next scan
+    if hooked and runWorld~=world then
+      local okStop,err=pcall(unhook)
+      if not okStop then
+        enabled=false;disabled=true
+        gg.toast('キルオーラ: エリア変更時の復元失敗 '..tostring(err))
+      end
+      processed={}
+      runWorld=nil
+      return
+    end
+    if #list==0 then return end
+    local okPlayer,player=pcall(getPlayer,base)
+    if not okPlayer or not player or not player.pawn then return end
+    local pawn=player.pawn
+    local installed,err=pcall(function()
+      if hooked then
+        rearm(list,world,pawn)
+      else
+        checkFreeCave()
+        install(list,world,pawn)
+      end
+    end)
+    if not installed then
+      enabled=false
+      disabled=true
+      if hooked then pcall(unhook) end
+      gg.alert('キルオーラ: 設置失敗・ゲームを再起動してください。\n'..tostring(err))
+      return
+    end
+    runWorld=world
+    markProcessed(list)
+    total=total+#list
+    batchKilled=0
+    started=os.time()
+    lastChange=started
+    busy=true
+  end
+  local function label()
+    if disabled then return 'キルオーラ  ⚪ 要再起動' end
+    if enabled then return 'キルオーラ  🟢 ON '..tostring(confirmed)..'/'..tostring(total) end
+    if cleaning or hooked then return 'キルオーラ  🔴 OFF (復元中)' end
+    return 'キルオーラ  🔴 OFF'
+  end
+  local function isRunning() return enabled or busy or hooked or cleaning or disabled end
+  local function isEnabled() return enabled end
+  local function isDisabled() return disabled end
+  local function wantsFastPoll() return busy or cleaning end
+  local function recover()
+    local root=target()
+    if u32(root+SITE)~=ORIGINAL then disabled=true end
+  end
+  return {start=start,poll=poll,label=label,isRunning=isRunning,isEnabled=isEnabled,isDisabled=isDisabled,wantsFastPoll=wantsFastPoll,recover=recover}
+
+end)()
+
+
+local damage = (function()
+  -- Eight original instruction sites, four double-percentage readers.
+  -- Code is never changed unless the exact original or our known patch is present.
+  local SLOT=0x8160E80
+  local SITES={
+    {0x0D3A328C,'c9e9fbf0','e96dfdb0'},
+    {0x0D3A3294,'213547fd','214147fd'},
+    {0x0CF2D1C8,'880dfcb0','8891fdf0'},
+    {0x0CF2D1D4,'013547fd','014147fd'},
+    {0x112D5A70,'49f0f9b0','4974fbf0'},
+    {0x112D5A74,'213547fd','214147fd'},
+    {0x112D5B44,'48f0f9b0','4874fbf0'},
+    {0x112D5B4C,'003547fd','004147fd'}
+  }
+  local function instructionValue(hex)
+    local n=0
+    for k=1,7,2 do n=n+tonumber(hex:sub(k,k+1),16)*256^((k-1)/2) end
+    return n
+  end
+  local function putInstruction(address,hex)
+    local n=instructionValue(hex)
+    writeNumber(address,gg.TYPE_DWORD,n)
+    local after=u32(address)
+    if after~=n then
+      fail(string.format('ダメージ倍率: 命令書換失敗 +0x%X (実際: %08X / 予定: %08X)',address-findBase(),after,n))
+    end
+  end
+  local FACTOR_BITS={[2]='7b14ae47e17a943f',[3]='b81e85eb51b89e3f',[4]='7b14ae47e17aa43f',[5]='9a9999999999a93f',[6]='b81e85eb51b8ae3f',[7]='ec51b81e85ebb13f',[8]='7b14ae47e17ab43f',[9]='0ad7a3703d0ab73f',[10]='9a9999999999b93f',[11]='295c8fc2f528bc3f',[12]='b81e85eb51b8be3f',[13]='a4703d0ad7a3c03f',[14]='ec51b81e85ebc13f',[15]='333333333333c33f'}
+  local function inspectRaw(base)
+    local originals,patched=0,0
+    local unexpected=nil
+    for _,s in ipairs(SITES) do
+      local actual=readHex(base+s[1],4)
+      if actual==s[2] then originals=originals+1
+      elseif actual==s[3] then patched=patched+1
+      else unexpected=string.format('+0x%X: %s',s[1],actual) end
+    end
+    if unexpected then return nil,'foreign',unexpected end
+    if originals==#SITES then return 1,'off' end
+    if patched==#SITES then
+      local bits=readHex(base+SLOT,8)
+      for factor=2,15 do
+        if bits==FACTOR_BITS[factor] then return factor,'on' end
+      end
+      return nil,'data','倍率データ不一致 ('..bits..')'
+    end
+    return nil,'partial',string.format('元%d/変更%d',originals,patched)
+  end
+  local function inspect()
+    local base=findBase()
+    local factor,mode=inspectRaw(base)
+    if mode=='off' then return false end
+    if mode=='on' then return true,multiplierText(factor) end
+    return nil
+  end
+  local function apply(factor)
+    local base=findBase()
+    local current,mode,detail=inspectRaw(base)
+    if mode~='on' and mode~='off' then
+      fail('ダメージ倍率: 別の書き換えが残っています ('..tostring(detail or mode)..')。ゲームを再起動してください')
+    end
+    if factor==current and ((factor==1 and mode=='off') or (factor>1 and mode=='on')) then return end
+    local scratch=readHex(base+SLOT,8)
+    if mode=='off' and scratch~='0000000000000000' then
+      fail('ダメージ倍率: 定数領域が使用されています。ゲームを再起動してください')
+    end
+    local saved={}
+    for i,s in ipairs(SITES) do saved[i]=readHex(base+s[1],4) end
+    local was=gg.isProcessPaused()
+    if not was and not gg.processPause() then fail('ゲームの一時停止に失敗しました') end
+    local ok,err=pcall(function()
+      local check,phase=inspectRaw(base)
+      if phase~=mode or check~=current then fail('適用前に命令が変更されました') end
+      if factor==1 then
+        for _,s in ipairs(SITES) do putInstruction(base+s[1],s[2]) end
+        writeHex(base+SLOT,'0000000000000000')
+      else
+        local bits=FACTOR_BITS[factor]
+        if not bits then fail('倍率指定が不正です') end
+        local dataOK,dataErr=pcall(writeHex,base+SLOT,bits)
+        if not dataOK then fail('倍率データ書込失敗: '..tostring(dataErr)) end
+        if mode=='off' then
+          for _,s in ipairs(SITES) do putInstruction(base+s[1],s[3]) end
+        end
+      end
+      local found,newMode,reason=inspectRaw(base)
+      if found~=factor or (factor==1 and newMode~='off') or (factor>1 and newMode~='on') then
+        fail('ダメージ倍率: 書込検証エラー '..tostring(reason or newMode))
+      end
+    end)
+    if not ok then
+      local restored=pcall(function()
+        for i,s in ipairs(SITES) do putInstruction(base+s[1],saved[i]) end
+        writeHex(base+SLOT,scratch)
+      end)
+      if not restored then err=tostring(err)..' / 復元できません。ゲームを再起動してください' end
+    end
+    if not was then
+      local resumed,r=pcall(gg.processResume)
+      if not resumed or r==false then fail('ゲーム再開に失敗しました') end
+    end
+    if not ok then fail('ダメージ倍率: '..tostring(err)) end
+  end
+  local function selectFactor()
+    local base=findBase()
+    local info=gg.getTargetInfo()
+    if not info or info.packageName~=GAME or not info.x64 then fail('MHOutlanders ARM64を選択してください') end
+    local current,mode,detail=inspectRaw(base)
+    if mode~='on' and mode~='off' then
+      fail('ダメージ倍率: ゲームの再起動が必要です ('..tostring(detail or mode)..')')
+    end
+    local opts={'1倍 [OFF]'}
+    for i=2,15 do opts[#opts+1]=multiplierText(i) end
+    local selected=gg.choice(opts,current or 1,'ダメージ倍率')
+    if not selected then return end
+    if findBase()~=base then fail('ゲームが切り替わりました') end
+    apply(selected)
+    gg.toast('ダメージ倍率: '..(selected==1 and 'OFF' or multiplierText(selected)))
+  end
+  return {inspect=inspect,selectFactor=selectFactor}
+end)()
+
+
+local features = {
+    {
+        name = "一撃",
+        address = cdBase + 0x112DE880,
+        value = 505952522,
+        original = 0x1E2B390A
+    },
+    {
+        name = "不死",
+        address = cdBase + 0x112BEEB4,
+        value = -117251457,
+        original = 0xFD02E261
+    }
+}
+
+local function toggleFeature(feature)
+    local current = u32(feature.address)
+    local changed, message
+    if current == feature.value % 4294967296 then
+        changed = feature.original
+        message = "OFF"
+    elseif current == feature.original then
+        changed = feature.value
+        message = "ON"
+    else
+        fail(feature.name .. ": 命令が一致しません")
+    end
+    writeNumber(feature.address, gg.TYPE_DWORD, changed)
+    if u32(feature.address) ~= changed % 4294967296 then
+        fail(feature.name .. ": 書き込み確認に失敗しました")
+    end
+    gg.toast(feature.name .. ": " .. message)
+end
+
+local function statusText(enabled, detail)
+    if enabled == nil then return "⚪ 未確認" end
+    if not enabled then return "🔴 OFF" end
+    return "🟢 ON" .. (detail and " · " .. detail or "")
+end
+
+local function factorStatus(factor, problem)
+    if problem or type(factor) ~= "number" or factor ~= factor then
+        return statusText(nil)
+    end
+    return statusText(factor > 1, factor > 1 and multiplierText(factor) or nil)
+end
+
+local function observedStatus(reader)
+    local ok, enabled, detail = pcall(reader)
+    if not ok then return statusText(nil) end
+    return statusText(enabled, detail)
+end
+
+local function featureStatus(feature)
+    return observedStatus(function()
+        local current = u32(feature.address)
+        if current == feature.value % 4294967296 then return true end
+        if current == feature.original % 4294967296 then return false end
+        return nil
+    end)
+end
+
+local function extraStatuses()
+    local result = {}
+    local ok, base = pcall(findBase)
+    if not ok then
+        for i = 1, 4 do result[i] = statusText(nil) end
+        return result
+    end
+    result[1] = observedStatus(function()
+        local _, owned = checkPatchSpace(base)
+        local factor = owned and readFactor(base + DATA_OFFSET, 1, 32) or 1
+        return factor > 1, factor > 1 and multiplierText(factor) or nil
+    end)
+    result[2] = observedStatus(function() return staminaState(base) end)
+    result[3] = observedStatus(function() return airState(base) == "active" end)
+    result[4] = observedStatus(function() return multiState(base) == "active" end)
+    return result
+end
+
+local partsHandoff = nil
+
+local function togglePartsManaged()
+    if partsHandoff then
+        if partsHandoff.stage == 'run' then
+            parts.cancel()
+        else
+            partsHandoff.cancelled = true
+            gg.toast('全部位破壊: キャンセル中')
+        end
+        return
+    end
+    if parts.isRunning() then
+        parts.cancel()
+        return
+    end
+    if killNative.isDisabled() then fail('キルオーラの停止を確認できません。ゲームを再起動してください') end
+    local resumeAura = killNative.isEnabled()
+    if resumeAura then killNative.start() end
+    if killNative.isRunning() then
+        partsHandoff = {stage='wait',resume=resumeAura,cancelled=false}
+        gg.toast('全部位破壊: キルオーラの一時停止を待機中')
+    else
+        parts.start()
+    end
+end
+
+local function pollPartsHandoff()
+    local handoff=partsHandoff
+    if not handoff then return end
+    if handoff.stage == 'wait' then
+        if killNative.isDisabled() then
+            partsHandoff=nil
+            gg.toast('全部位破壊: フック復元を確認できません。ゲームを再起動してください')
+            return
+        end
+        if killNative.isRunning() then return end
+        if handoff.cancelled then
+            partsHandoff=nil
+            if handoff.resume then
+                local ok,err=pcall(killNative.start)
+                if not ok then gg.toast('キルオーラ再開失敗: '..tostring(err)) end
+            end
+            return
+        end
+        local ok,err=pcall(parts.start)
+        if not ok then
+            partsHandoff=nil
+            gg.toast('全部位破壊: '..tostring(err))
+            if handoff.resume then
+                local resumed,reason=pcall(killNative.start)
+                if not resumed then gg.toast('キルオーラ再開失敗: '..tostring(reason)) end
+            end
+            return
+        end
+        handoff.stage='run'
+    elseif handoff.stage == 'run' and not parts.isRunning() then
+        partsHandoff=nil
+        if handoff.resume and not killNative.isDisabled() then
+            local ok,err=pcall(killNative.start)
+            if not ok then gg.toast('キルオーラ再開失敗: '..tostring(err)) end
+        end
+    end
+end
+
+local function toggleAuraManaged()
+    if partsHandoff then
+        gg.toast('全部位破壊の切替処理中です')
+    else
+        killNative.start()
+    end
+end
+
+local function showMenu()
+    motionRefresh()
+    carveRefresh()
+    local extra = extraStatuses()
+    local entries = {
+        {"一撃", featureStatus(features[1]), function() toggleFeature(features[1]) end},
+        {"ダメージ倍率", observedStatus(damage.inspect), damage.selectFactor},
+        {"マルチ部位破壊", observedStatus(partDamage.inspect), partDamage.selectFactor},
+        {"攻撃速度", factorStatus(motion.factor.attack, motion.lastError), function() setMotion("attack") end},
+        {"リロード速度", factorStatus(motion.factor.reload, motion.lastError), function() setMotion("reload") end},
+        {"マルチワンパン", extra[4], multiToggle},
+        {"不死", featureStatus(features[2]), function() toggleFeature(features[2]) end},
+        {"マルチ無敵", observedStatus(partDamage.invInspect), partDamage.invToggle},
+        {"スタミナ無限", extra[2], changeStamina},
+        {"移動速度", extra[1], changeMovementSpeed},
+        {"空中浮遊", extra[3], changeAir},
+        {"剥ぎ取り速度", factorStatus(carve.factor.speed, carve.lastError), toggleCarve},
+        {killNative.label(), nil, toggleAuraManaged},
+        {parts.label() .. "  " .. statusText(parts.isRunning()), nil, togglePartsManaged}
+    }
+    local sections = {
+        [1] = "──────── 戦闘 ────────",
+        [7] = "──────── 防御・移動 ────────",
+        [12] = "──────── 補助 ────────"
+    }
+    local choices = {}
+    for i, entry in ipairs(entries) do
+        local label = entry[1] .. (entry[2] and "  " .. entry[2] or "")
+        choices[i] = (sections[i] and (sections[i] .. "\n") or "") .. label
+    end
+    choices[#choices + 1] = "❌ メニューを閉じる"
+    local selected = gg.choice(choices, nil, "🛡️ コントロールパネル / Pxoj")
+    local entry = selected and entries[selected]
+    if not entry then return end
+    local ok, err = pcall(entry[3])
+    if not ok then gg.alert(entry[1] .. ": " .. tostring(err)) end
+end
+
+local staminaReady, staminaError = pcall(staminaUpgrade)
+if not staminaReady then gg.toast("スタミナ無限: " .. tostring(staminaError)) end
+pcall(movementAdopt)
+pcall(killNative.recover)
+
+while true do
+    partDamage.poll()
+    parts.poll()
+    killNative.poll()
+    pollPartsHandoff()
+    if gg.isVisible(true) then
+        gg.setVisible(false)
+        showMenu()
+    end
+    local delay = (partsHandoff or parts.isRunning() or killNative.wantsFastPoll()) and 50 or 200
+    gg.sleep(delay)
+    movementMaintain(delay)
+end
